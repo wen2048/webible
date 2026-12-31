@@ -66,21 +66,21 @@ jobs:
 
       - name: Rename and inspect APK
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk webible-v2.0.0-android.apk
-          ls -lh webible-v2.0.0-android.apk
+          cp android/app/build/outputs/apk/release/app-release.apk webible-v2.0.1-android.apk
+          ls -lh webible-v2.0.1-android.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: webible-v2.0.0-android-apk
-          path: webible-v2.0.0-android.apk
+          name: webible-v2.0.1-android-apk
+          path: webible-v2.0.1-android.apk
           retention-days: 30
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v2.0.0-build-${{ github.run_number }}"
-          gh release create "$TAG" webible-v2.0.0-android.apk \
-            --title "微圣经 WeBible v2.0.0 (Build #${{ github.run_number }})" \
-            --notes "跨平台重构版 Android 独立离线安装包（含恢复本注解/纲目/串珠、5大译本、48万原文分析词条、4套读经计划与9张图表；包名 com.webiblegroup.bible.v2，可与原版并存安装）。"
+          TAG="v2.0.1-build-${{ github.run_number }}"
+          gh release create "$TAG" webible-v2.0.1-android.apk \
+            --title "微圣经 WeBible v2.0.1 (Build #${{ github.run_number }})" \
+            --notes "v2.0.1 优化：修复经卷目录弹窗空白；默认去除正文杂乱注解小数字（还原原版清爽纸书体验，点节号/长按随时查看本节注解）；新增微信读书式全屏沉浸阅读（轻点/滚动隐藏上下栏）；长辈大字号升级至34pt；TTS朗读自动滚动跟随+高亮当前经节+全屏极简悬浮胶囊；底部导航改为抖音风格纯文字。"

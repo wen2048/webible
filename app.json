@@ -2,7 +2,7 @@
   "expo": {
     "name": "微圣经",
     "slug": "webible",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "automatic",
@@ -22,6 +22,7 @@
     },
     "android": {
       "package": "com.webiblegroup.bible.v2",
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#2c1820"

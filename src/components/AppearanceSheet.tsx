@@ -14,13 +14,20 @@ interface AppearanceSheetProps {
   onSelectTheme: (id: ThemeId) => void;
 }
 
+const FONT_PRESETS = [
+  { label: '标准', size: 20 },
+  { label: '大字', size: 24 },
+  { label: '特大', size: 28 },
+  { label: '超大', size: 32 },
+];
+
 const TOGGLES: { key: keyof AppearanceSettings; label: string; desc?: string }[] = [
+  { key: 'showOutline', label: '经文纲目' },
+  { key: 'showFootnote', label: '行内注解小数字', desc: '关闭时正文更纯净，点击节号或长按经文仍可查看注解' },
+  { key: 'showBead', label: '经节串珠' },
   { key: 'showTopic', label: '书卷主题' },
   { key: 'showIntro', label: '书卷简介', desc: '在第1章顶部展示著者、著时与背景' },
   { key: 'showPinyin', label: '显示原注版拼音', desc: '为恢复本汉字标注拼音' },
-  { key: 'showOutline', label: '经文纲目' },
-  { key: 'showFootnote', label: '经节注解' },
-  { key: 'showBead', label: '经节串珠' },
   { key: 'showDivider', label: '经节分割线' },
 ];
 
@@ -33,30 +40,28 @@ export function AppearanceSheet({
   onSelectTheme,
 }: AppearanceSheetProps) {
   const stepFont = (delta: number) => {
-    const next = Math.max(14, Math.min(28, appearance.fontSize + delta));
+    const next = Math.max(14, Math.min(34, appearance.fontSize + delta));
     onUpdate({ fontSize: next });
   };
 
-  const isPureMode = !appearance.showFootnote && !appearance.showBead && !appearance.showOutline;
+  const isPureMode = !appearance.showFootnote && !appearance.showBead;
 
   return (
     <BottomSheetModal visible={visible} onClose={onClose} title="阅读排版与主题" theme={theme}>
-      {/* One-tap Reading Mode Preset: 纯净阅读 vs 研读模式 */}
+      {/* One-tap Reading Mode Preset */}
       <View style={[styles.presetRow, { backgroundColor: theme.segmentBg }]}>
         <TouchableOpacity
           onPress={() =>
             onUpdate({
               showFootnote: false,
               showBead: false,
-              showOutline: false,
-              showTopic: false,
               showPinyin: false,
             })
           }
           style={[styles.presetBtn, isPureMode && { backgroundColor: theme.segmentActiveBg }]}
         >
           <Text style={[styles.presetText, { color: isPureMode ? theme.accent : theme.textSecondary }]}>
-            纯净灵修（无标注）
+            清爽阅读（无小数字）
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -65,22 +70,21 @@ export function AppearanceSheet({
               showFootnote: true,
               showBead: false,
               showOutline: true,
-              showTopic: true,
             })
           }
           style={[styles.presetBtn, !isPureMode && { backgroundColor: theme.segmentActiveBg }]}
         >
           <Text style={[styles.presetText, { color: !isPureMode ? theme.accent : theme.textSecondary }]}>
-            恢复本研读（含纲目/注解）
+            研读模式（显示注解标号）
           </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Font size & bold */}
-      <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>字号与字重</Text>
+      {/* Font size & elder presets */}
+      <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>字号与字重（支持特大字号）</Text>
       <View style={styles.fontRow}>
         <TouchableOpacity
-          onPress={() => stepFont(-1)}
+          onPress={() => stepFont(-2)}
           style={[styles.fontBtn, { backgroundColor: theme.surfaceElevated, borderColor: theme.cardBorder }]}
         >
           <Text style={[styles.fontBtnSmall, { color: theme.text }]}>A-</Text>
@@ -89,7 +93,7 @@ export function AppearanceSheet({
           <Text style={[styles.fontSizeValue, { color: theme.text }]}>{appearance.fontSize} pt</Text>
         </View>
         <TouchableOpacity
-          onPress={() => stepFont(1)}
+          onPress={() => stepFont(2)}
           style={[styles.fontBtn, { backgroundColor: theme.surfaceElevated, borderColor: theme.cardBorder }]}
         >
           <Text style={[styles.fontBtnLarge, { color: theme.text }]}>A+</Text>
@@ -108,6 +112,29 @@ export function AppearanceSheet({
             加粗
           </Text>
         </TouchableOpacity>
+      </View>
+
+      <View style={styles.fontPresetsRow}>
+        {FONT_PRESETS.map((p) => {
+          const active = appearance.fontSize === p.size;
+          return (
+            <TouchableOpacity
+              key={p.size}
+              onPress={() => onUpdate({ fontSize: p.size })}
+              style={[
+                styles.fontPresetChip,
+                {
+                  backgroundColor: active ? theme.accentSoft : theme.surfaceElevated,
+                  borderColor: active ? theme.accent : theme.cardBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.fontPresetText, { color: active ? theme.accent : theme.text }]}>
+                {p.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* 5 Reading Themes */}
@@ -137,7 +164,7 @@ export function AppearanceSheet({
       </View>
 
       {/* Display Toggles */}
-      <Text style={[styles.sectionLabel, { color: theme.textSecondary, marginTop: 20 }]}>恢复本研读显示</Text>
+      <Text style={[styles.sectionLabel, { color: theme.textSecondary, marginTop: 20 }]}>显示选项</Text>
       <View style={[styles.toggleCard, { backgroundColor: theme.surfaceElevated, borderColor: theme.cardBorder }]}>
         {TOGGLES.map((item, idx) => (
           <View
@@ -231,6 +258,22 @@ const styles = StyleSheet.create({
   boldBtnText: {
     fontSize: 14,
     fontWeight: '700',
+  },
+  fontPresetsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  fontPresetChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+  },
+  fontPresetText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   themeRow: {
     flexDirection: 'row',

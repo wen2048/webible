@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { EMPHASIS_MAP, ThemePalette } from '../constants/themes';
 import { VERSION_META_MAP } from '../constants/versions';
@@ -37,8 +37,8 @@ interface VerseRowProps {
   noteCount: number;
   isSpeaking: boolean;
   isHighlightedTarget: boolean;
-  onPressVerse: () => void;
-  onLongPressVerse: () => void;
+  onTapBody: () => void;
+  onOpenVerseActions: () => void;
   onPressFootnote: (fn: FootnoteItem, resolvedNote: string) => void;
   onPressBead: (bead: BeadItem) => void;
   onPressStrong: (testament: 0 | 1, sn: string) => void;
@@ -61,8 +61,8 @@ export const VerseRow = React.memo(function VerseRow({
   noteCount,
   isSpeaking,
   isHighlightedTarget,
-  onPressVerse,
-  onLongPressVerse,
+  onTapBody,
+  onOpenVerseActions,
   onPressFootnote,
   onPressBead,
   onPressStrong,
@@ -96,29 +96,33 @@ export const VerseRow = React.memo(function VerseRow({
   }, [appearance.showOriginalDictCompare, strongCuvText]);
 
   const fontSize = appearance.fontSize;
-  const lineHeight = Math.round(fontSize * 1.82);
+  const lineHeight = Math.round(fontSize * 1.72);
   const fontWeight = appearance.boldText ? '600' : '400';
+
+  // Dynamic gutter scales cleanly with elder large fonts (24..34pt) so verse numbers never collide with text
+  const verseNumSize = Math.max(13, Math.min(22, Math.round(fontSize * 0.68)));
+  const gutterWidth = Math.max(38, Math.round(verseNumSize * 2.35));
 
   const sectionLabel =
     verse.flag === 1 ? `${verse.section}上` : verse.flag === 2 ? `${verse.section}下` : `${verse.section}`;
 
+  const speakingBg = theme.isDark ? 'rgba(224, 104, 96, 0.24)' : 'rgba(215, 88, 80, 0.16)';
   const rowBg = selected
     ? theme.verseSelectionBg
     : isSpeaking
-      ? theme.accentSoft
+      ? speakingBg
       : isHighlightedTarget
         ? theme.accentSoft
         : 'transparent';
 
   return (
     <View>
-      {/* Clean book-style outlines matching original WeBible (no noisy stacked vertical lines) */}
+      {/* Original WeBible style soft tinted outline band */}
       {appearance.showOutline && outlines.length > 0 && (
-        <View style={styles.outlineBlock}>
+        <View style={[styles.outlineBand, { backgroundColor: theme.surfaceElevated }]}>
           {outlines.map((o) => {
-            const indent = Math.min(3, Math.max(0, o.level - 1)) * 14;
-            const isTopLevel = o.level === 1;
-            const isSecondLevel = o.level === 2;
+            const indent = Math.min(2, Math.max(0, o.level - 1)) * 12;
+            const isMajor = o.level <= 2;
             return (
               <Text
                 key={o.id}
@@ -126,10 +130,10 @@ export const VerseRow = React.memo(function VerseRow({
                   styles.outlineText,
                   {
                     paddingLeft: indent,
-                    color: isTopLevel ? theme.outlineColor : isSecondLevel ? theme.text : theme.textSecondary,
-                    fontSize: Math.max(13, fontSize - (isTopLevel ? 3 : 4)),
-                    fontWeight: isTopLevel ? '700' : isSecondLevel ? '600' : '400',
-                    marginTop: isTopLevel ? 8 : 2,
+                    color: isMajor ? theme.text : theme.textSecondary,
+                    fontSize: Math.max(14, Math.min(24, fontSize - 4)),
+                    lineHeight: Math.round(Math.max(14, Math.min(24, fontSize - 4)) * 1.55),
+                    fontWeight: o.level === 1 ? '700' : '500',
                   },
                 ]}
               >
@@ -140,27 +144,35 @@ export const VerseRow = React.memo(function VerseRow({
         </View>
       )}
 
-      <TouchableOpacity
-        activeOpacity={0.75}
-        onPress={onPressVerse}
-        onLongPress={onLongPressVerse}
+      <Pressable
+        onPress={onTapBody}
+        onLongPress={onOpenVerseActions}
+        delayLongPress={280}
         style={[
           styles.verseContainer,
           {
             backgroundColor: rowBg,
+            borderLeftWidth: isSpeaking ? 4 : 0,
+            borderLeftColor: isSpeaking ? theme.accent : 'transparent',
+            paddingLeft: isSpeaking ? 8 : 12,
             borderBottomColor: appearance.showDivider ? theme.divider : 'transparent',
             borderBottomWidth: appearance.showDivider ? StyleSheet.hairlineWidth : 0,
           },
         ]}
       >
-        {/* Left verse number gutter (quiet, book-like, matching original list_item_main) */}
-        <View style={styles.gutterCol}>
+        {/* Tap verse number directly to open verse actions / footnotes */}
+        <TouchableOpacity
+          onPress={onOpenVerseActions}
+          hitSlop={6}
+          style={[styles.gutterCol, { width: gutterWidth }]}
+          accessibilityLabel={`第${sectionLabel}节操作`}
+        >
           {multiSelectMode ? (
             <Ionicons
               name={selected ? 'checkmark-circle' : 'ellipse-outline'}
-              size={18}
+              size={20}
               color={selected ? theme.accent : theme.textMuted}
-              style={{ marginTop: Math.max(4, Math.round((lineHeight - 18) / 2) - 2) }}
+              style={{ marginTop: Math.max(4, Math.round((lineHeight - 20) / 2) - 2) }}
             />
           ) : (
             <View style={styles.numStack}>
@@ -168,20 +180,21 @@ export const VerseRow = React.memo(function VerseRow({
                 style={[
                   styles.verseNum,
                   {
-                    color: isBookmarked || isSpeaking ? theme.accent : theme.textMuted,
-                    fontSize: Math.max(11, fontSize - 6),
+                    color: isSpeaking || isBookmarked ? theme.accent : theme.textSecondary,
+                    fontSize: verseNumSize,
                     lineHeight,
+                    fontWeight: isSpeaking ? '800' : '500',
                   },
                 ]}
               >
                 {sectionLabel}
               </Text>
               {isBookmarked && (
-                <Ionicons name="star" size={10} color={theme.accent} style={styles.starDot} />
+                <Ionicons name="star" size={11} color={theme.accent} style={styles.starDot} />
               )}
             </View>
           )}
-        </View>
+        </TouchableOpacity>
 
         {/* Main scripture text column */}
         <View style={styles.bodyCol}>
@@ -238,7 +251,7 @@ export const VerseRow = React.memo(function VerseRow({
                             styles.supFootnote,
                             {
                               color: theme.footnoteColor,
-                              fontSize: Math.max(12, Math.round(fontSize * 0.72)),
+                              fontSize: Math.max(12, Math.round(fontSize * 0.65)),
                             },
                           ]}
                         >
@@ -254,7 +267,7 @@ export const VerseRow = React.memo(function VerseRow({
                           styles.supBead,
                           {
                             color: theme.textSecondary,
-                            fontSize: Math.max(11, Math.round(fontSize * 0.68)),
+                            fontSize: Math.max(11, Math.round(fontSize * 0.62)),
                           },
                         ]}
                       >
@@ -287,7 +300,7 @@ export const VerseRow = React.memo(function VerseRow({
                       {
                         color: theme.text,
                         fontSize: meta.language === 'en-US' ? Math.max(15, fontSize - 2) : fontSize,
-                        lineHeight: meta.language === 'en-US' ? Math.round(fontSize * 1.58) : lineHeight,
+                        lineHeight: meta.language === 'en-US' ? Math.round(fontSize * 1.55) : lineHeight,
                         fontWeight,
                       },
                     ]}
@@ -308,7 +321,7 @@ export const VerseRow = React.memo(function VerseRow({
                   {
                     color: theme.text,
                     fontSize: Math.max(15, fontSize - 3),
-                    lineHeight: Math.round(fontSize * 1.68),
+                    lineHeight: Math.round(fontSize * 1.65),
                   },
                 ]}
               >
@@ -323,7 +336,7 @@ export const VerseRow = React.memo(function VerseRow({
                           onPress={() => onPressStrong(s.testament, s.sn)}
                           style={{
                             color: theme.accent,
-                            fontSize: Math.max(10, fontSize - 8),
+                            fontSize: Math.max(11, fontSize - 8),
                             fontWeight: '500',
                           }}
                         >
@@ -337,44 +350,40 @@ export const VerseRow = React.memo(function VerseRow({
           )}
         </View>
 
-        {/* Right edge note indicator (matches original WeBible ic_note_30dp on right) */}
         {noteCount > 0 && (
           <TouchableOpacity onPress={onPressNotesBadge} hitSlop={8} style={styles.rightNoteCol}>
             <Ionicons name="document-text-outline" size={16} color={theme.accent} />
           </TouchableOpacity>
         )}
-      </TouchableOpacity>
+      </Pressable>
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  outlineBlock: {
-    marginTop: 14,
-    marginBottom: 4,
+  outlineBand: {
+    marginTop: 8,
+    marginBottom: 6,
     paddingHorizontal: 22,
-    gap: 3,
+    paddingVertical: 12,
+    gap: 5,
   },
   outlineText: {
-    lineHeight: 23,
     letterSpacing: 0.3,
   },
   verseContainer: {
     flexDirection: 'row',
-    paddingLeft: 10,
     paddingRight: 18,
-    paddingVertical: 7,
-    borderRadius: 6,
+    paddingVertical: 9,
   },
   gutterCol: {
-    width: 32,
     alignItems: 'center',
+    marginRight: 6,
   },
   numStack: {
     alignItems: 'center',
   },
   verseNum: {
-    fontWeight: '500',
     fontVariant: ['tabular-nums'],
   },
   starDot: {
@@ -401,7 +410,7 @@ const styles = StyleSheet.create({
   },
   supFootnote: {
     fontWeight: '600',
-    opacity: 0.88,
+    opacity: 0.85,
   },
   supBead: {
     fontWeight: '500',

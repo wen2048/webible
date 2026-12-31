@@ -2,18 +2,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { AppearanceSettings, BibleVersionId, BookInfo, ThemeId } from '../types/bible';
 
-const SETTINGS_STORAGE_KEY = 'webible_settings_v3';
-const POSITION_STORAGE_KEY = 'webible_position_v3';
+const SETTINGS_STORAGE_KEY = 'webible_settings_v4';
+const POSITION_STORAGE_KEY = 'webible_position_v4';
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
   theme: 'yellow',
-  fontSize: 20,
+  fontSize: 22,
   boldText: false,
-  showTopic: true,
+  showTopic: false,
   showIntro: false,
   showPinyin: false,
   showOutline: true,
-  showFootnote: true,
+  showFootnote: false,
   showBead: false,
   showDivider: false,
   enabledVersions: ['rcuv'],

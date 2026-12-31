@@ -8,10 +8,13 @@ import { BottomSheetModal } from './BottomSheetModal';
 interface VerseActionSheetProps {
   verse: RecoveryVerse | null;
   book: BookInfo | undefined;
+  footnoteCount: number;
   isBookmarked: boolean;
   showOriginalDictCompare: boolean;
   theme: ThemePalette;
   onClose: () => void;
+  onViewFootnotes: () => void;
+  onSpeakFromHere: () => void;
   onStartMultiSelect: () => void;
   onCopy: () => void;
   onEditEmphasis: () => void;
@@ -25,10 +28,13 @@ interface VerseActionSheetProps {
 export function VerseActionSheet({
   verse,
   book,
+  footnoteCount,
   isBookmarked,
   showOriginalDictCompare,
   theme,
   onClose,
+  onViewFootnotes,
+  onSpeakFromHere,
   onStartMultiSelect,
   onCopy,
   onEditEmphasis,
@@ -43,7 +49,17 @@ export function VerseActionSheet({
   const refTitle = `${book.name_zh} ${verse.chapter}:${verse.section}${verse.flag === 1 ? '上' : verse.flag === 2 ? '下' : ''}`;
 
   const actions: { icon: keyof typeof Ionicons.glyphMap; label: string; color?: string; onPress: () => void }[] = [
-    { icon: 'checkbox-outline', label: '开启多选', onPress: onStartMultiSelect },
+    ...(footnoteCount > 0
+      ? [
+          {
+            icon: 'document-text-outline' as const,
+            label: `查看本节恢复本注解（${footnoteCount}条）`,
+            color: theme.accent,
+            onPress: onViewFootnotes,
+          },
+        ]
+      : []),
+    { icon: 'volume-high-outline', label: '从本节开始朗读', color: theme.accent, onPress: onSpeakFromHere },
     { icon: 'copy-outline', label: '复制经文', onPress: onCopy },
     { icon: 'color-wand-outline', label: '编辑重点（6色画笔）', color: '#E94729', onPress: onEditEmphasis },
     { icon: 'create-outline', label: '新增 / 查看笔记', color: '#206AC8', onPress: onAddNote },
@@ -53,12 +69,13 @@ export function VerseActionSheet({
       color: theme.accent,
       onPress: onToggleBookmark,
     },
+    { icon: 'checkbox-outline', label: '开启多选', onPress: onStartMultiSelect },
+    { icon: 'language-outline', label: '查看原文字汇分析', color: '#8223C7', onPress: onOpenOriginalStudy },
     {
       icon: 'book-outline',
       label: showOriginalDictCompare ? '关闭原文词典对照' : '开启原文词典对照',
       onPress: onToggleOriginalDict,
     },
-    { icon: 'language-outline', label: '查看原文字汇分析', color: '#8223C7', onPress: onOpenOriginalStudy },
     { icon: 'share-social-outline', label: '分享至……', onPress: onShare },
   ];
 

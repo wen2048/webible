@@ -351,7 +351,6 @@ const styles = StyleSheet.create({
   },
   booksBody: {
     flex: 1,
-    minHeight: 420,
   },
   testamentRow: {
     flexDirection: 'row',

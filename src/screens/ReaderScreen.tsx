@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Share,
   StyleSheet,
@@ -47,6 +49,7 @@ function verseKey(v: { section: number; flag: number }): string {
 export function ReaderScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<RecoveryVerse>>(null);
+  const lastScrollY = useRef(0);
 
   const books = useAppStore((s) => s.books);
   const bookIndex = useAppStore((s) => s.bookIndex);
@@ -77,11 +80,15 @@ export function ReaderScreen({ navigation }: Props) {
   const [bookmarkedKeys, setBookmarkedKeys] = useState<Set<string>>(new Set());
   const [noteCounts, setNoteCounts] = useState<Map<string, number>>(new Map());
 
+  // WeRead-style full-screen chrome toggle (tap text to show/hide; scrolling hides automatically)
+  const [chromeVisible, setChromeVisible] = useState(true);
+
   // Modals & sheets
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [playerOpen, setPlayerOpen] = useState(false);
+  const [speakTrigger, setSpeakTrigger] = useState<{ section: number; nonce: number } | null>(null);
   const [studySheet, setStudySheet] = useState<StudySheetContent | null>(null);
   const [activeVerse, setActiveVerse] = useState<RecoveryVerse | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -106,7 +113,6 @@ export function ReaderScreen({ navigation }: Props) {
         setBundle(data);
         setLoading(false);
 
-        // Save history entry
         const firstVerse = data.verses[0];
         if (firstVerse) {
           userDbDriver
@@ -117,7 +123,7 @@ export function ReaderScreen({ navigation }: Props) {
               flag: 0,
               content: firstVerse.content.slice(0, 60),
               time: new Date().toISOString(),
-              version: 'rcuv',
+              version: appearance.enabledVersions[0] ?? 'rcuv',
             })
             .catch(() => {});
         }
@@ -177,7 +183,7 @@ export function ReaderScreen({ navigation }: Props) {
         setHighlightedSection(targetSection);
         setTimeout(() => {
           listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.25 });
-        }, 120);
+        }, 140);
         setTimeout(() => setHighlightedSection(null), 2600);
       }
       clearTargetSection();
@@ -186,7 +192,16 @@ export function ReaderScreen({ navigation }: Props) {
     }
   }, [loading, bundle, targetSection, clearTargetSection]);
 
-  // Pre-group footnotes, beads, outlines, emphases by verse key for O(1) lookup per row
+  // Auto-scroll smoothly to keep currently spoken TTS verse centered & visible!
+  useEffect(() => {
+    if (!isSpeaking || !speakingSection || !bundle) return;
+    const idx = bundle.verses.findIndex((v) => v.section === speakingSection);
+    if (idx >= 0) {
+      listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.35 });
+    }
+  }, [isSpeaking, speakingSection, bundle]);
+
+  // Pre-group footnotes, beads, outlines, emphases by verse key
   const grouped = useMemo(() => {
     const fnMap = new Map<string, FootnoteItem[]>();
     const beadMap = new Map<string, BeadItem[]>();
@@ -242,10 +257,14 @@ export function ReaderScreen({ navigation }: Props) {
 
   const formatSelectedText = (versesToFormat: RecoveryVerse[]): string => {
     if (!bundle || versesToFormat.length === 0) return '';
-    const lines = versesToFormat.map(
-      (v) =>
-        `${bundle.book.abbr_zh}${v.chapter}:${v.section}${v.flag === 1 ? '上' : v.flag === 2 ? '下' : ''} ${v.content}`
-    );
+    const primaryVer = appearance.enabledVersions[0] ?? 'rcuv';
+    const lines = versesToFormat.map((v) => {
+      const txt =
+        primaryVer === 'rcuv'
+          ? v.content
+          : bundle.extraTranslations[primaryVer]?.[v.section] ?? v.content;
+      return `${bundle.book.abbr_zh}${v.chapter}:${v.section}${v.flag === 1 ? '上' : v.flag === 2 ? '下' : ''} ${txt}`;
+    });
     return lines.join('\n');
   };
 
@@ -311,7 +330,7 @@ export function ReaderScreen({ navigation }: Props) {
     }
   };
 
-  const handlePressVerse = (v: RecoveryVerse) => {
+  const handleTapVerseBody = (v: RecoveryVerse) => {
     if (multiSelect) {
       const k = verseKey(v);
       setSelectedKeys((prev) => {
@@ -322,10 +341,42 @@ export function ReaderScreen({ navigation }: Props) {
       });
       return;
     }
+    // WeRead-style immersive toggle: single tap reveals/hides top & bottom chrome
+    setChromeVisible((prev) => !prev);
+  };
+
+  const handleOpenVerseActions = (v: RecoveryVerse) => {
+    if (multiSelect) {
+      handleTapVerseBody(v);
+      return;
+    }
     if (Platform.OS !== 'web') {
       Haptics.selectionAsync().catch(() => {});
     }
     setActiveVerse(v);
+  };
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    const delta = y - lastScrollY.current;
+    // Automatically hide top/bottom bars while scrolling down for full-screen elder reading
+    if (chromeVisible && !multiSelect && y > 40 && delta > 16) {
+      setChromeVisible(false);
+    }
+    lastScrollY.current = y;
+  };
+
+  const openAllFootnotesForVerse = (v: RecoveryVerse) => {
+    if (!bundle) return;
+    const fns = (grouped.fnMap.get(verseKey(v)) ?? []).filter((f) => f.note && f.note.trim().length > 0);
+    if (fns.length === 0) return;
+    const combined = fns.map((f) => `【注${f.seq}】\n${f.note}`).join('\n\n');
+    setStudySheet({
+      kind: 'footnote',
+      refLabel: `${bundle.book.name_zh} ${v.chapter}:${v.section}`,
+      seq: fns[0].seq,
+      note: combined,
+    });
   };
 
   const selectedVersesList = useMemo(() => {
@@ -335,84 +386,33 @@ export function ReaderScreen({ navigation }: Props) {
 
   const currentBook = bundle?.book ?? books.find((b) => b.id === bookIndex);
   const isCompareActive = appearance.enabledVersions.length > 1 || appearance.showOriginalDictCompare;
+  const primaryVersion = appearance.enabledVersions[0] ?? 'rcuv';
+  const activeVerseFootnotes = activeVerse
+    ? (grouped.fnMap.get(verseKey(activeVerse)) ?? []).filter((f) => Boolean(f.note))
+    : [];
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
-      {/* Top Navigation Bar */}
-      <View
-        style={[
-          styles.topBar,
-          {
-            paddingTop: Math.max(insets.top, 8),
-            backgroundColor: theme.surface,
-            borderBottomColor: theme.divider,
-          },
-        ]}
-      >
+      {/* Minimal WeRead-style quiet header caption when in full-screen immersive mode */}
+      {!chromeVisible && !multiSelect && (
         <TouchableOpacity
-          onPress={() => setDrawerOpen(true)}
-          style={styles.topIconBtn}
-          accessibilityLabel="打开书卷目录"
+          activeOpacity={0.8}
+          onPress={() => setChromeVisible(true)}
+          style={[
+            styles.immersiveCaptionBar,
+            {
+              paddingTop: Math.max(insets.top, 6),
+              backgroundColor: theme.background,
+            },
+          ]}
         >
-          <Ionicons name="menu" size={22} color={theme.text} />
-        </TouchableOpacity>
-
-        <View style={styles.topCenterNav}>
-          <TouchableOpacity
-            onPress={goPrevChapter}
-            disabled={bookIndex === 1 && chapter === 1}
-            style={[styles.stepArrowBtn, { opacity: bookIndex === 1 && chapter === 1 ? 0.25 : 1 }]}
-            accessibilityLabel="上一章"
-          >
-            <Ionicons name="chevron-back" size={18} color={theme.textSecondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={() => setDrawerOpen(true)} style={styles.titlePill}>
-            <Text style={[styles.titleText, { color: theme.text }]} numberOfLines={1}>
-              {currentBook ? `${currentBook.name_zh} 第${chapter}章` : '微圣经'}
-            </Text>
-            <Ionicons name="chevron-down" size={15} color={theme.textSecondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={goNextChapter}
-            disabled={bookIndex === 66 && chapter === (currentBook?.chapter_count ?? 22)}
-            style={[
-              styles.stepArrowBtn,
-              { opacity: bookIndex === 66 && chapter === (currentBook?.chapter_count ?? 22) ? 0.25 : 1 },
-            ]}
-            accessibilityLabel="下一章"
-          >
-            <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
-          </TouchableOpacity>
-        </View>
-
-        <TouchableOpacity
-          onPress={() => navigation.navigate('Search')}
-          style={styles.topIconBtn}
-          accessibilityLabel="搜索经文和注解"
-        >
-          <Ionicons name="search" size={20} color={theme.text} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Active Compare Mode Indicator Banner (one-tap return to clean single-version view) */}
-      {isCompareActive && (
-        <View style={[styles.compareBanner, { backgroundColor: theme.surfaceElevated, borderBottomColor: theme.divider }]}>
-          <Text style={[styles.compareBannerText, { color: theme.textSecondary }]} numberOfLines={1}>
-            对照模式：
-            {[
-              ...appearance.enabledVersions.map((v) => VERSION_META_MAP[v].shortName),
-              ...(appearance.showOriginalDictCompare ? ['原文编号'] : []),
-            ].join(' + ')}
+          <Text style={[styles.immersiveCaptionText, { color: theme.textMuted }]} numberOfLines={1}>
+            {currentBook ? `${currentBook.name_zh} ${chapter}` : '微圣经'}
           </Text>
-          <TouchableOpacity onPress={resetCompareMode} style={[styles.resetCompareBtn, { backgroundColor: theme.accentSoft }]}>
-            <Text style={[styles.resetCompareText, { color: theme.accent }]}>恢复单译本</Text>
-          </TouchableOpacity>
-        </View>
+        </TouchableOpacity>
       )}
 
-      {/* Main Scripture Reader Content */}
+      {/* Main Scripture Reader (100% full-screen when chromeVisible=false!) */}
       {loading || !bundle ? (
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={theme.accent} />
@@ -423,54 +423,44 @@ export function ReaderScreen({ navigation }: Props) {
           ref={listRef}
           data={bundle.verses}
           keyExtractor={(item) => `${item.id}_${item.section}_${item.flag}`}
-          contentContainerStyle={styles.listContent}
+          onScroll={handleScroll}
+          scrollEventThrottle={80}
+          contentContainerStyle={[
+            styles.listContent,
+            {
+              // When chrome is overlaid, add clean top/bottom breathing room so verse 1 and last verse are never covered
+              paddingTop: chromeVisible ? Math.max(insets.top, 8) + (isCompareActive ? 88 : 54) : 6,
+              paddingBottom: Math.max(insets.bottom, 16) + (chromeVisible ? 76 : 36),
+            },
+          ]}
           showsVerticalScrollIndicator={false}
           onScrollToIndexFailed={(info) => {
             const offset = Math.max(0, info.averageItemLength * info.index);
             listRef.current?.scrollToOffset({ offset, animated: true });
             setTimeout(() => {
-              listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.2 });
+              listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.35 });
             }, 180);
           }}
           ListHeaderComponent={
-            <View style={[styles.chapterHeader, { borderBottomColor: theme.divider }]}>
-              <View style={styles.chapterTitleRow}>
-                <Text style={[styles.chapterBigTitle, { color: theme.text }]}>
-                  {bundle.book.name_zh} · 第{bundle.chapter}章
-                </Text>
-                <View style={styles.chapterMetaActions}>
-                  <TouchableOpacity
-                    onPress={() => navigation.navigate('BookInfo', { bookIndex: bundle.book.id, initialTab: 'intro' })}
-                    style={styles.metaLink}
-                  >
-                    <Text style={[styles.metaChipText, { color: theme.textSecondary }]}>书介</Text>
-                  </TouchableOpacity>
-                  <Text style={{ color: theme.divider }}>|</Text>
-                  <TouchableOpacity
-                    onPress={() => navigation.navigate('BookInfo', { bookIndex: bundle.book.id, initialTab: 'outline' })}
-                    style={styles.metaLink}
-                  >
-                    <Text style={[styles.metaChipText, { color: theme.textSecondary }]}>纲目</Text>
-                  </TouchableOpacity>
-                </View>
+            (appearance.showTopic && bundle.chapter === 1 && bundle.book.topic) ||
+            (appearance.showIntro && bundle.chapter === 1 && bundle.intros.length > 0) ? (
+              <View style={[styles.optionalHeader, { borderBottomColor: theme.divider }]}>
+                {appearance.showTopic && bundle.chapter === 1 && bundle.book.topic ? (
+                  <Text style={[styles.topicInline, { color: theme.textSecondary }]}>
+                    主题：{bundle.book.topic}
+                  </Text>
+                ) : null}
+                {appearance.showIntro && bundle.chapter === 1 && bundle.intros.length > 0 && (
+                  <View style={styles.introBlock}>
+                    {bundle.intros.map((intro) => (
+                      <Text key={intro.id} style={[styles.introLine, { color: theme.textSecondary }]}>
+                        {intro.intro}
+                      </Text>
+                    ))}
+                  </View>
+                )}
               </View>
-
-              {appearance.showTopic && bundle.chapter === 1 && bundle.book.topic ? (
-                <Text style={[styles.topicInline, { color: theme.textSecondary }]}>
-                  主题：{bundle.book.topic}
-                </Text>
-              ) : null}
-
-              {appearance.showIntro && bundle.chapter === 1 && bundle.intros.length > 0 && (
-                <View style={styles.introBlock}>
-                  {bundle.intros.map((intro) => (
-                    <Text key={intro.id} style={[styles.introLine, { color: theme.textSecondary }]}>
-                      {intro.intro}
-                    </Text>
-                  ))}
-                </View>
-              )}
-            </View>
+            ) : null
           }
           renderItem={({ item }) => {
             const k = verseKey(item);
@@ -497,11 +487,8 @@ export function ReaderScreen({ navigation }: Props) {
                 noteCount={noteCounts.get(k) ?? 0}
                 isSpeaking={isSpeaking && speakingSection === item.section}
                 isHighlightedTarget={highlightedSection === item.section}
-                onPressVerse={() => handlePressVerse(item)}
-                onLongPressVerse={() => {
-                  setMultiSelect(true);
-                  setSelectedKeys(new Set([k]));
-                }}
+                onTapBody={() => handleTapVerseBody(item)}
+                onOpenVerseActions={() => handleOpenVerseActions(item)}
                 onPressFootnote={(fn, resolvedNote) =>
                   setStudySheet({
                     kind: 'footnote',
@@ -539,11 +526,10 @@ export function ReaderScreen({ navigation }: Props) {
                   {
                     backgroundColor: theme.surface,
                     borderColor: theme.cardBorder,
-                    opacity: bookIndex === 1 && chapter === 1 ? 0.4 : 1,
+                    opacity: bookIndex === 1 && chapter === 1 ? 0.35 : 1,
                   },
                 ]}
               >
-                <Ionicons name="chevron-back" size={18} color={theme.text} />
                 <Text style={[styles.navChapterText, { color: theme.text }]}>上一章</Text>
               </TouchableOpacity>
 
@@ -555,164 +541,265 @@ export function ReaderScreen({ navigation }: Props) {
                   {
                     backgroundColor: theme.surface,
                     borderColor: theme.cardBorder,
-                    opacity: bookIndex === 66 && chapter === (currentBook?.chapter_count ?? 22) ? 0.4 : 1,
+                    opacity: bookIndex === 66 && chapter === (currentBook?.chapter_count ?? 22) ? 0.35 : 1,
                   },
                 ]}
               >
                 <Text style={[styles.navChapterText, { color: theme.text }]}>下一章</Text>
-                <Ionicons name="chevron-forward" size={18} color={theme.text} />
               </TouchableOpacity>
             </View>
           }
         />
       )}
 
-      {/* Audio TTS Player Bar */}
-      <AudioPlayerBar
-        visible={playerOpen}
-        book={currentBook}
-        chapter={chapter}
-        verses={bundle?.verses ?? []}
-        isSpeaking={isSpeaking}
-        speakingSection={speakingSection}
-        speechRate={speechRate}
-        repeatMode={repeatMode}
-        theme={theme}
-        onStateChange={setSpeechState}
-        onPrevChapter={goPrevChapter}
-        onNextChapter={goNextChapter}
-        onClose={() => setPlayerOpen(false)}
-        onNotify={setToast}
-      />
-
-      {/* Multi-select action bar OR Normal Bottom Toolbar */}
-      {multiSelect ? (
-        <View
-          style={[
-            styles.bottomBar,
-            {
-              paddingBottom: Math.max(insets.bottom, 8),
-              backgroundColor: theme.surface,
-              borderTopColor: theme.divider,
-            },
-          ]}
-        >
-          <TouchableOpacity
-            onPress={() => {
-              handleCopyVerses(selectedVersesList);
-              setMultiSelect(false);
-              setSelectedKeys(new Set());
-            }}
-            style={styles.toolBtn}
+      {/* Overlay Top Navigation Bar (WeRead-style: hidden during full-screen reading!) */}
+      {(chromeVisible || multiSelect) && (
+        <View style={styles.topOverlay}>
+          <View
+            style={[
+              styles.topBar,
+              {
+                paddingTop: Math.max(insets.top, 8),
+                backgroundColor: theme.surface,
+                borderBottomColor: theme.divider,
+              },
+            ]}
           >
-            <Ionicons name="copy-outline" size={20} color={theme.accent} />
-            <Text style={[styles.toolLabel, { color: theme.accent }]}>复制 ({selectedKeys.size})</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setDrawerOpen(true)}
+              style={styles.topTextBtn}
+              accessibilityLabel="打开书卷目录"
+            >
+              <Text style={[styles.topActionText, { color: theme.text }]}>目录</Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={async () => {
-              for (const v of selectedVersesList) {
-                await userDbDriver.addBookmark({
-                  book_index: v.book_index,
-                  chapter: v.chapter,
-                  section: v.section,
-                  flag: v.flag,
-                  content: v.content,
-                  time: new Date().toISOString(),
-                  version: 'rcuv',
-                });
-              }
-              bumpUserDataRev();
-              setToast(`已收藏 ${selectedVersesList.length} 节经文`);
-              setMultiSelect(false);
-              setSelectedKeys(new Set());
-            }}
-            style={styles.toolBtn}
-          >
-            <Ionicons name="bookmark-outline" size={20} color={theme.accent} />
-            <Text style={[styles.toolLabel, { color: theme.accent }]}>收藏</Text>
-          </TouchableOpacity>
+            <View style={styles.topCenterNav}>
+              <TouchableOpacity
+                onPress={goPrevChapter}
+                disabled={bookIndex === 1 && chapter === 1}
+                style={[styles.stepArrowBtn, { opacity: bookIndex === 1 && chapter === 1 ? 0.25 : 1 }]}
+                accessibilityLabel="上一章"
+              >
+                <Ionicons name="chevron-back" size={18} color={theme.textSecondary} />
+              </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => {
-              handleShareVerses(selectedVersesList);
-              setMultiSelect(false);
-              setSelectedKeys(new Set());
-            }}
-            style={styles.toolBtn}
-          >
-            <Ionicons name="share-social-outline" size={20} color={theme.accent} />
-            <Text style={[styles.toolLabel, { color: theme.accent }]}>分享</Text>
-          </TouchableOpacity>
+              <TouchableOpacity onPress={() => setDrawerOpen(true)} style={styles.titlePill}>
+                <Text style={[styles.titleText, { color: theme.text }]} numberOfLines={1}>
+                  {currentBook ? `${currentBook.name_zh} 第${chapter}章` : '微圣经'}
+                </Text>
+                <Ionicons name="chevron-down" size={15} color={theme.textSecondary} />
+              </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => {
-              setMultiSelect(false);
-              setSelectedKeys(new Set());
-            }}
-            style={styles.toolBtn}
-          >
-            <Ionicons name="close-circle-outline" size={20} color={theme.textSecondary} />
-            <Text style={[styles.toolLabel, { color: theme.textSecondary }]}>完成</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <View
-          style={[
-            styles.bottomBar,
-            {
-              paddingBottom: Math.max(insets.bottom, 8),
-              backgroundColor: theme.surface,
-              borderTopColor: theme.divider,
-            },
-          ]}
-        >
-          <TouchableOpacity onPress={() => navigation.navigate('ReadingPlan')} style={styles.toolBtn}>
-            <Ionicons name="calendar-outline" size={21} color={theme.textSecondary} />
-            <Text style={[styles.toolLabel, { color: theme.textSecondary }]}>读经计划</Text>
-          </TouchableOpacity>
+              <TouchableOpacity
+                onPress={goNextChapter}
+                disabled={bookIndex === 66 && chapter === (currentBook?.chapter_count ?? 22)}
+                style={[
+                  styles.stepArrowBtn,
+                  { opacity: bookIndex === 66 && chapter === (currentBook?.chapter_count ?? 22) ? 0.25 : 1 },
+                ]}
+                accessibilityLabel="下一章"
+              >
+                <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
+              </TouchableOpacity>
+            </View>
 
-          <TouchableOpacity onPress={() => setPlayerOpen((v) => !v)} style={styles.toolBtn}>
-            <Ionicons
-              name={playerOpen || isSpeaking ? 'volume-high' : 'volume-medium-outline'}
-              size={21}
-              color={playerOpen || isSpeaking ? theme.accent : theme.textSecondary}
-            />
-            <Text style={[styles.toolLabel, { color: playerOpen || isSpeaking ? theme.accent : theme.textSecondary }]}>
-              朗读
-            </Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Search')}
+              style={styles.topTextBtn}
+              accessibilityLabel="搜索经文和注解"
+            >
+              <Text style={[styles.topActionText, { color: theme.text }]}>搜索</Text>
+            </TouchableOpacity>
+          </View>
 
-          <TouchableOpacity onPress={() => setAppearanceOpen(true)} style={styles.toolBtn}>
-            <Ionicons name="text-outline" size={21} color={theme.textSecondary} />
-            <Text style={[styles.toolLabel, { color: theme.textSecondary }]}>排版</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={() => setCompareOpen(true)} style={styles.toolBtn}>
-            <Ionicons
-              name="albums-outline"
-              size={21}
-              color={appearance.enabledVersions.length > 1 || appearance.showOriginalDictCompare ? theme.accent : theme.textSecondary}
-            />
-            <Text
+          {isCompareActive && (
+            <View
               style={[
-                styles.toolLabel,
+                styles.compareBanner,
+                { backgroundColor: theme.surfaceElevated, borderBottomColor: theme.divider },
+              ]}
+            >
+              <Text style={[styles.compareBannerText, { color: theme.textSecondary }]} numberOfLines={1}>
+                对照：
+                {[
+                  ...appearance.enabledVersions.map((v) => VERSION_META_MAP[v].shortName),
+                  ...(appearance.showOriginalDictCompare ? ['原文编号'] : []),
+                ].join(' + ')}
+              </Text>
+              <TouchableOpacity
+                onPress={resetCompareMode}
+                style={[styles.resetCompareBtn, { backgroundColor: theme.accentSoft }]}
+              >
+                <Text style={[styles.resetCompareText, { color: theme.accent }]}>恢复单译本</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Single persistent AudioPlayerBar: stays mounted across full-screen <-> chrome transitions so TTS never stops */}
+      {!multiSelect && (
+        <AudioPlayerBar
+          visible={playerOpen}
+          chromeVisible={chromeVisible}
+          book={currentBook}
+          chapter={chapter}
+          verses={bundle?.verses ?? []}
+          primaryVersion={primaryVersion}
+          extraTranslations={bundle?.extraTranslations ?? {}}
+          isSpeaking={isSpeaking}
+          speakingSection={speakingSection}
+          speechRate={speechRate}
+          repeatMode={repeatMode}
+          speakTrigger={speakTrigger}
+          theme={theme}
+          onStateChange={setSpeechState}
+          onRevealChrome={() => {
+            setChromeVisible(true);
+            setPlayerOpen(true);
+          }}
+          onPrevChapter={goPrevChapter}
+          onNextChapter={goNextChapter}
+          onClose={() => setPlayerOpen(false)}
+          onNotify={setToast}
+        />
+      )}
+
+      {(chromeVisible || multiSelect) && (
+        <View style={styles.bottomOverlay}>
+          {/* Douyin-style Text-Only Bottom Navigation Bar (NO icons, large crisp text!) */}
+          {multiSelect ? (
+            <View
+              style={[
+                styles.bottomBar,
                 {
-                  color:
-                    appearance.enabledVersions.length > 1 || appearance.showOriginalDictCompare
-                      ? theme.accent
-                      : theme.textSecondary,
+                  paddingBottom: Math.max(insets.bottom, 10),
+                  backgroundColor: theme.surface,
+                  borderTopColor: theme.divider,
                 },
               ]}
             >
-              译本
-            </Text>
-          </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  handleCopyVerses(selectedVersesList);
+                  setMultiSelect(false);
+                  setSelectedKeys(new Set());
+                }}
+                style={styles.textNavBtn}
+              >
+                <Text style={[styles.textNavLabel, { color: theme.accent, fontWeight: '700' }]}>
+                  复制({selectedKeys.size})
+                </Text>
+              </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => navigation.navigate('More')} style={styles.toolBtn}>
-            <Ionicons name="ellipsis-horizontal-circle-outline" size={21} color={theme.textSecondary} />
-            <Text style={[styles.toolLabel, { color: theme.textSecondary }]}>更多</Text>
-          </TouchableOpacity>
+              <TouchableOpacity
+                onPress={async () => {
+                  for (const v of selectedVersesList) {
+                    await userDbDriver.addBookmark({
+                      book_index: v.book_index,
+                      chapter: v.chapter,
+                      section: v.section,
+                      flag: v.flag,
+                      content: v.content,
+                      time: new Date().toISOString(),
+                      version: 'rcuv',
+                    });
+                  }
+                  bumpUserDataRev();
+                  setToast(`已收藏 ${selectedVersesList.length} 节经文`);
+                  setMultiSelect(false);
+                  setSelectedKeys(new Set());
+                }}
+                style={styles.textNavBtn}
+              >
+                <Text style={[styles.textNavLabel, { color: theme.accent, fontWeight: '700' }]}>收藏</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => {
+                  handleShareVerses(selectedVersesList);
+                  setMultiSelect(false);
+                  setSelectedKeys(new Set());
+                }}
+                style={styles.textNavBtn}
+              >
+                <Text style={[styles.textNavLabel, { color: theme.accent, fontWeight: '700' }]}>分享</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => {
+                  setMultiSelect(false);
+                  setSelectedKeys(new Set());
+                }}
+                style={styles.textNavBtn}
+              >
+                <Text style={[styles.textNavLabel, { color: theme.textSecondary }]}>完成</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View
+              style={[
+                styles.bottomBar,
+                {
+                  paddingBottom: Math.max(insets.bottom, 10),
+                  backgroundColor: theme.surface,
+                  borderTopColor: theme.divider,
+                },
+              ]}
+            >
+              <TouchableOpacity onPress={() => navigation.navigate('ReadingPlan')} style={styles.textNavBtn}>
+                <Text style={[styles.textNavLabel, { color: theme.text }]}>计划</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => {
+                  if (!playerOpen && !isSpeaking) {
+                    setPlayerOpen(true);
+                    setSpeakTrigger({ section: speakingSection ?? 1, nonce: Date.now() });
+                  } else {
+                    setPlayerOpen((v) => !v);
+                  }
+                }}
+                style={styles.textNavBtn}
+              >
+                <Text
+                  style={[
+                    styles.textNavLabel,
+                    {
+                      color: playerOpen || isSpeaking ? theme.accent : theme.text,
+                      fontWeight: playerOpen || isSpeaking ? '800' : '600',
+                    },
+                  ]}
+                >
+                  朗读
+                </Text>
+                {(playerOpen || isSpeaking) && <View style={[styles.activeUnderline, { backgroundColor: theme.accent }]} />}
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={() => setAppearanceOpen(true)} style={styles.textNavBtn}>
+                <Text style={[styles.textNavLabel, { color: theme.text }]}>排版</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={() => setCompareOpen(true)} style={styles.textNavBtn}>
+                <Text
+                  style={[
+                    styles.textNavLabel,
+                    {
+                      color: isCompareActive ? theme.accent : theme.text,
+                      fontWeight: isCompareActive ? '800' : '600',
+                    },
+                  ]}
+                >
+                  译本
+                </Text>
+                {isCompareActive && <View style={[styles.activeUnderline, { backgroundColor: theme.accent }]} />}
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={() => navigation.navigate('More')} style={styles.textNavBtn}>
+                <Text style={[styles.textNavLabel, { color: theme.text }]}>更多</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       )}
 
@@ -753,10 +840,18 @@ export function ReaderScreen({ navigation }: Props) {
       <VerseActionSheet
         verse={activeVerse}
         book={currentBook}
+        footnoteCount={activeVerseFootnotes.length}
         isBookmarked={activeVerse ? bookmarkedKeys.has(verseKey(activeVerse)) : false}
         showOriginalDictCompare={appearance.showOriginalDictCompare}
         theme={theme}
         onClose={() => setActiveVerse(null)}
+        onViewFootnotes={() => activeVerse && openAllFootnotesForVerse(activeVerse)}
+        onSpeakFromHere={() => {
+          if (!activeVerse) return;
+          setPlayerOpen(true);
+          setChromeVisible(false);
+          setSpeakTrigger({ section: activeVerse.section, nonce: Date.now() });
+        }}
         onStartMultiSelect={() => {
           if (activeVerse) {
             setMultiSelect(true);
@@ -824,20 +919,38 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
+  immersiveCaptionBar: {
+    paddingHorizontal: 18,
+    paddingBottom: 4,
+    alignItems: 'center',
+  },
+  immersiveCaptionText: {
+    fontSize: 12,
+    fontWeight: '500',
+    letterSpacing: 0.5,
+  },
+  topOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 30,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  topIconBtn: {
-    width: 38,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 10,
+  topTextBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  topActionText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   topCenterNav: {
     flexDirection: 'row',
@@ -852,9 +965,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 6,
-    borderRadius: 14,
   },
   titleText: {
     fontSize: 16,
@@ -892,7 +1004,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   listContent: {
-    paddingBottom: 36,
     ...Platform.select({
       web: {
         maxWidth: 660,
@@ -902,87 +1013,74 @@ const styles = StyleSheet.create({
       default: {},
     }),
   },
-  chapterHeader: {
+  optionalHeader: {
     paddingHorizontal: 22,
-    paddingTop: 22,
-    paddingBottom: 14,
+    paddingVertical: 12,
     marginBottom: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  chapterTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  chapterBigTitle: {
-    fontSize: 21,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  chapterMetaActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  metaLink: {
-    paddingVertical: 2,
-    paddingHorizontal: 4,
-  },
-  metaChipText: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
   topicInline: {
-    fontSize: 13,
-    lineHeight: 21,
-    marginTop: 10,
+    fontSize: 14,
+    lineHeight: 22,
   },
   introBlock: {
-    marginTop: 10,
+    marginTop: 8,
     gap: 6,
   },
   introLine: {
-    fontSize: 13,
-    lineHeight: 21,
+    fontSize: 14,
+    lineHeight: 22,
   },
   chapterFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
     paddingTop: 24,
-    paddingBottom: 12,
+    paddingBottom: 14,
     gap: 14,
   },
   navChapterBtn: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 12,
+    paddingVertical: 13,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
   },
   navChapterText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
+  },
+  bottomOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 30,
   },
   bottomBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingTop: 8,
+    paddingTop: 11,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  toolBtn: {
+  textNavBtn: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 2,
-    gap: 3,
+    paddingVertical: 4,
+    position: 'relative',
   },
-  toolLabel: {
-    fontSize: 11,
+  textNavLabel: {
+    fontSize: 16,
     fontWeight: '600',
+    letterSpacing: 0.5,
+  },
+  activeUnderline: {
+    marginTop: 4,
+    width: 18,
+    height: 2.5,
+    borderRadius: 2,
   },
 });

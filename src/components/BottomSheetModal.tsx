@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,6 +38,8 @@ export function BottomSheetModal({
   children,
 }: BottomSheetModalProps) {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const computedHeight = Math.round(windowHeight * maxHeightRatio);
 
   return (
     <Modal
@@ -54,8 +57,10 @@ export function BottomSheetModal({
             {
               backgroundColor: theme.surface,
               borderColor: theme.cardBorder,
-              maxHeight: `${Math.round(maxHeightRatio * 100)}%`,
-              paddingBottom: Math.max(insets.bottom, 16),
+              // Explicit numeric height for non-scrollable flex children (e.g. BookDrawer split FlatList)
+              // prevents Yoga on native Android/iOS from collapsing flex:1 content to 0px.
+              ...(scrollable ? { maxHeight: computedHeight } : { height: computedHeight }),
+              paddingBottom: Math.max(insets.bottom, 14),
             },
           ]}
         >
