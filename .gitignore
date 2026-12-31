@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Expo / Native generated directories (regenerated via `npx expo prebuild` in CI)
+.expo/
+android/
+ios/
+dist/
+web-build/
+
+# Uncompressed large SQLite DBs (tracked in git as assets/db/*.db.gz; run `gunzip -kf assets/db/*.db.gz` after clone)
+assets/db/*.db
+
+# OS & logs
+.DS_Store
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*

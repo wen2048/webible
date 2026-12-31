@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "微圣经",
+    "slug": "webible",
+    "version": "2.0.0",
+    "orientation": "default",
+    "icon": "./assets/images/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/images/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#2c1820"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.webiblegroup.bible.v2",
+      "infoPlist": {
+        "CFBundleDisplayName": "微圣经",
+        "UIBackgroundModes": ["audio"]
+      }
+    },
+    "android": {
+      "package": "com.webiblegroup.bible.v2",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#2c1820"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/images/favicon.png",
+      "name": "微圣经"
+    },
+    "plugins": [
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/cobsh.ttf",
+            "./assets/fonts/cobsg.ttf"
+          ]
+        }
+      ],
+      "expo-sqlite"
+    ],
+    "assetBundlePatterns": [
+      "assets/**/*"
+    ]
+  }
+}

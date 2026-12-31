@@ -1,0 +1,62 @@
+name: Build iOS (Simulator / Unsigned Archive)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios-simulator:
+    name: Build iOS Simulator App
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Decompress offline Bible databases
+        run: |
+          gunzip -kf assets/db/bible_core.db.gz assets/db/bible_original.db.gz
+          ls -lh assets/db/*.db
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Expo prebuild (iOS)
+        env:
+          CI: '1'
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Install CocoaPods
+        run: |
+          cd ios
+          pod install
+
+      - name: Build iOS Simulator app
+        run: |
+          xcodebuild \
+            -workspace ios/*.xcworkspace \
+            -scheme "$(basename ios/*.xcworkspace .xcworkspace)" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Zip & Upload Simulator App
+        run: |
+          APP_PATH=$(find ios/build/Build/Products/Release-iphonesimulator -name "*.app" -maxdepth 1 | head -n 1)
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" webible-v2.0.0-ios-simulator.zip
+          ls -lh webible-v2.0.0-ios-simulator.zip
+
+      - name: Upload iOS Simulator artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: webible-v2.0.0-ios-simulator
+          path: webible-v2.0.0-ios-simulator.zip
+          retention-days: 14

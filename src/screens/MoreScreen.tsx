@@ -1,0 +1,232 @@
+import React from 'react';
+import { Image, Platform, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Clipboard from 'expo-clipboard';
+import { Ionicons } from '@expo/vector-icons';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { ToastBanner } from '../components/ToastBanner';
+import { THEMES } from '../constants/themes';
+import { RootStackParamList } from '../navigation/types';
+import { useAppStore } from '../store/useAppStore';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'More'>;
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const APP_ICON = require('../../assets/images/icon.png');
+
+export function MoreScreen({ navigation }: Props) {
+  const insets = useSafeAreaInsets();
+  const books = useAppStore((s) => s.books);
+  const bookIndex = useAppStore((s) => s.bookIndex);
+  const chapter = useAppStore((s) => s.chapter);
+  const appearance = useAppStore((s) => s.appearance);
+  const theme = THEMES[appearance.theme];
+  const [toast, setToast] = React.useState<string | null>(null);
+
+  const curBook = books.find((b) => b.id === bookIndex);
+
+  const handleShareApp = async () => {
+    const msg =
+      '推荐您使用《微圣经》跨平台版（支持 iOS & Android），完整离线内置恢复本注解/纲目/串珠、五大译本对照与希伯来/希腊原文逐字分析。';
+    if (Platform.OS === 'web') {
+      await Clipboard.setStringAsync(msg);
+      setToast('已复制推荐文案');
+      return;
+    }
+    try {
+      await Share.share({ message: msg });
+    } catch {
+      // dismissed
+    }
+  };
+
+  type MenuRow = {
+    icon: keyof typeof Ionicons.glyphMap;
+    iconColor: string;
+    title: string;
+    subtitle: string;
+    onPress: () => void;
+  };
+
+  const studyItems: MenuRow[] = [
+    {
+      icon: 'create-outline',
+      iconColor: '#206AC8',
+      title: '灵修笔记',
+      subtitle: '管理全部经文笔记与亮光记录',
+      onPress: () => navigation.navigate('Notes'),
+    },
+    {
+      icon: 'language-outline',
+      iconColor: '#8223C7',
+      title: '原文逐字分析与词典',
+      subtitle: '信望爱希伯来文 / 希腊文形态分析与 Strong\'s 词典',
+      onPress: () => navigation.navigate('OriginalStudy', { bookIndex, chapter, section: 1 }),
+    },
+    {
+      icon: 'map-outline',
+      iconColor: '#63AC0B',
+      title: '查看圣经图表（9张）',
+      subtitle: '圣地地图、保罗行程、经纶与七十个七高清图',
+      onPress: () => navigation.navigate('Maps'),
+    },
+    {
+      icon: 'information-circle-outline',
+      iconColor: '#D75850',
+      title: `查看本卷书介（${curBook?.name_zh ?? ''}）`,
+      subtitle: '著者、著时、主题与书卷背景',
+      onPress: () => navigation.navigate('BookInfo', { bookIndex, initialTab: 'intro' }),
+    },
+    {
+      icon: 'list-outline',
+      iconColor: '#FF6100',
+      title: `查看本卷纲目（${curBook?.name_zh ?? ''}）`,
+      subtitle: '全卷分层纲目，点击直达对应章节',
+      onPress: () => navigation.navigate('BookInfo', { bookIndex, initialTab: 'outline' }),
+    },
+  ];
+
+  const systemItems: MenuRow[] = [
+    {
+      icon: 'cloud-upload-outline',
+      iconColor: '#206AC8',
+      title: '数据备份与跨设备迁移',
+      subtitle: '导出 / 导入收藏、笔记、重点高亮与读经记录（iOS/Android 互通）',
+      onPress: () => navigation.navigate('Backup'),
+    },
+    {
+      icon: 'share-social-outline',
+      iconColor: '#63AC0B',
+      title: '分享微圣经',
+      subtitle: '推荐给弟兄姊妹与朋友',
+      onPress: handleShareApp,
+    },
+    {
+      icon: 'shield-checkmark-outline',
+      iconColor: '#8E7367',
+      title: '隐私政策',
+      subtitle: '100% 本地离线存储，零第三方数据追踪',
+      onPress: () => navigation.navigate('Privacy'),
+    },
+  ];
+
+  const renderGroup = (header: string, items: MenuRow[]) => (
+    <View style={styles.group}>
+      <Text style={[styles.groupTitle, { color: theme.textSecondary }]}>{header}</Text>
+      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
+        {items.map((item, idx) => (
+          <TouchableOpacity
+            key={item.title}
+            onPress={item.onPress}
+            style={[
+              styles.row,
+              idx < items.length - 1 && {
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: theme.divider,
+              },
+            ]}
+          >
+            <View style={[styles.iconBadge, { backgroundColor: `${item.iconColor}1A` }]}>
+              <Ionicons name={item.icon} size={20} color={item.iconColor} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: theme.text }]}>{item.title}</Text>
+              <Text style={[styles.rowSub, { color: theme.textSecondary }]} numberOfLines={2}>
+                {item.subtitle}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={theme.textMuted} />
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
+      <View
+        style={[
+          styles.topBar,
+          { paddingTop: Math.max(insets.top, 8), backgroundColor: theme.surface, borderBottomColor: theme.divider },
+        ]}
+      >
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>
+          <Ionicons name="arrow-back" size={22} color={theme.text} />
+        </TouchableOpacity>
+        <Text style={[styles.topTitle, { color: theme.text }]}>更多与研读工具</Text>
+        <View style={{ width: 38 }} />
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        {/* Brand Banner */}
+        <View style={[styles.brandCard, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
+          <Image source={APP_ICON} style={styles.brandIcon} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.brandName, { color: theme.text }]}>微圣经 WeBible</Text>
+            <Text style={[styles.brandMeta, { color: theme.textSecondary }]}>
+              v2.0 跨平台重构版（iOS · Android · Web）
+            </Text>
+            <Text style={[styles.brandStats, { color: theme.accent }]}>
+              全量离线：5 大译本 · 16,657 注解 · 48 万原文词条
+            </Text>
+          </View>
+        </View>
+
+        {renderGroup('研读工具', studyItems)}
+        {renderGroup('数据与关于', systemItems)}
+      </ScrollView>
+
+      <ToastBanner message={toast} onDismiss={() => setToast(null)} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  iconBtn: { padding: 8 },
+  topTitle: { fontSize: 17, fontWeight: '700' },
+  content: { padding: 14, gap: 18, paddingBottom: 36 },
+  brandCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 14,
+  },
+  brandIcon: { width: 58, height: 58, borderRadius: 14 },
+  brandName: { fontSize: 18, fontWeight: '800' },
+  brandMeta: { fontSize: 12, marginTop: 2 },
+  brandStats: { fontSize: 12, fontWeight: '600', marginTop: 4 },
+  group: { gap: 8 },
+  groupTitle: { fontSize: 12, fontWeight: '700', paddingHorizontal: 4 },
+  card: {
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    gap: 12,
+  },
+  iconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowTitle: { fontSize: 15, fontWeight: '600' },
+  rowSub: { fontSize: 12, marginTop: 2 },
+});

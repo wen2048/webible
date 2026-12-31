@@ -1,0 +1,276 @@
+import React from 'react';
+import { StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { THEME_ORDER, THEMES, ThemePalette } from '../constants/themes';
+import { AppearanceSettings, ThemeId } from '../types/bible';
+import { BottomSheetModal } from './BottomSheetModal';
+
+interface AppearanceSheetProps {
+  visible: boolean;
+  onClose: () => void;
+  appearance: AppearanceSettings;
+  theme: ThemePalette;
+  onUpdate: (patch: Partial<AppearanceSettings>) => void;
+  onSelectTheme: (id: ThemeId) => void;
+}
+
+const TOGGLES: { key: keyof AppearanceSettings; label: string; desc?: string }[] = [
+  { key: 'showTopic', label: '书卷主题' },
+  { key: 'showIntro', label: '书卷简介', desc: '在第1章顶部展示著者、著时与背景' },
+  { key: 'showPinyin', label: '显示原注版拼音', desc: '为恢复本汉字标注拼音' },
+  { key: 'showOutline', label: '经文纲目' },
+  { key: 'showFootnote', label: '经节注解' },
+  { key: 'showBead', label: '经节串珠' },
+  { key: 'showDivider', label: '经节分割线' },
+];
+
+export function AppearanceSheet({
+  visible,
+  onClose,
+  appearance,
+  theme,
+  onUpdate,
+  onSelectTheme,
+}: AppearanceSheetProps) {
+  const stepFont = (delta: number) => {
+    const next = Math.max(14, Math.min(28, appearance.fontSize + delta));
+    onUpdate({ fontSize: next });
+  };
+
+  const isPureMode = !appearance.showFootnote && !appearance.showBead && !appearance.showOutline;
+
+  return (
+    <BottomSheetModal visible={visible} onClose={onClose} title="阅读排版与主题" theme={theme}>
+      {/* One-tap Reading Mode Preset: 纯净阅读 vs 研读模式 */}
+      <View style={[styles.presetRow, { backgroundColor: theme.segmentBg }]}>
+        <TouchableOpacity
+          onPress={() =>
+            onUpdate({
+              showFootnote: false,
+              showBead: false,
+              showOutline: false,
+              showTopic: false,
+              showPinyin: false,
+            })
+          }
+          style={[styles.presetBtn, isPureMode && { backgroundColor: theme.segmentActiveBg }]}
+        >
+          <Text style={[styles.presetText, { color: isPureMode ? theme.accent : theme.textSecondary }]}>
+            纯净灵修（无标注）
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() =>
+            onUpdate({
+              showFootnote: true,
+              showBead: false,
+              showOutline: true,
+              showTopic: true,
+            })
+          }
+          style={[styles.presetBtn, !isPureMode && { backgroundColor: theme.segmentActiveBg }]}
+        >
+          <Text style={[styles.presetText, { color: !isPureMode ? theme.accent : theme.textSecondary }]}>
+            恢复本研读（含纲目/注解）
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Font size & bold */}
+      <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>字号与字重</Text>
+      <View style={styles.fontRow}>
+        <TouchableOpacity
+          onPress={() => stepFont(-1)}
+          style={[styles.fontBtn, { backgroundColor: theme.surfaceElevated, borderColor: theme.cardBorder }]}
+        >
+          <Text style={[styles.fontBtnSmall, { color: theme.text }]}>A-</Text>
+        </TouchableOpacity>
+        <View style={[styles.fontIndicator, { backgroundColor: theme.surfaceElevated }]}>
+          <Text style={[styles.fontSizeValue, { color: theme.text }]}>{appearance.fontSize} pt</Text>
+        </View>
+        <TouchableOpacity
+          onPress={() => stepFont(1)}
+          style={[styles.fontBtn, { backgroundColor: theme.surfaceElevated, borderColor: theme.cardBorder }]}
+        >
+          <Text style={[styles.fontBtnLarge, { color: theme.text }]}>A+</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => onUpdate({ boldText: !appearance.boldText })}
+          style={[
+            styles.boldBtn,
+            {
+              backgroundColor: appearance.boldText ? theme.accent : theme.surfaceElevated,
+              borderColor: appearance.boldText ? theme.accent : theme.cardBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.boldBtnText, { color: appearance.boldText ? theme.accentText : theme.text }]}>
+            加粗
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* 5 Reading Themes */}
+      <Text style={[styles.sectionLabel, { color: theme.textSecondary, marginTop: 18 }]}>阅读主题</Text>
+      <View style={styles.themeRow}>
+        {THEME_ORDER.map((tid) => {
+          const pal = THEMES[tid];
+          const active = appearance.theme === tid;
+          return (
+            <TouchableOpacity
+              key={tid}
+              onPress={() => onSelectTheme(tid)}
+              style={[
+                styles.themeChip,
+                {
+                  backgroundColor: pal.background,
+                  borderColor: active ? theme.accent : pal.divider,
+                  borderWidth: active ? 2.5 : 1,
+                },
+              ]}
+            >
+              {active && <Ionicons name="checkmark-circle" size={14} color={theme.accent} style={styles.themeCheck} />}
+              <Text style={[styles.themeChipText, { color: pal.text }]}>{pal.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {/* Display Toggles */}
+      <Text style={[styles.sectionLabel, { color: theme.textSecondary, marginTop: 20 }]}>恢复本研读显示</Text>
+      <View style={[styles.toggleCard, { backgroundColor: theme.surfaceElevated, borderColor: theme.cardBorder }]}>
+        {TOGGLES.map((item, idx) => (
+          <View
+            key={item.key}
+            style={[
+              styles.toggleRow,
+              idx < TOGGLES.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.divider },
+            ]}
+          >
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={[styles.toggleLabel, { color: theme.text }]}>{item.label}</Text>
+              {item.desc ? <Text style={[styles.toggleDesc, { color: theme.textMuted }]}>{item.desc}</Text> : null}
+            </View>
+            <Switch
+              value={Boolean(appearance[item.key])}
+              onValueChange={(v) => onUpdate({ [item.key]: v })}
+              trackColor={{ false: theme.divider, true: theme.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+        ))}
+      </View>
+    </BottomSheetModal>
+  );
+}
+
+const styles = StyleSheet.create({
+  presetRow: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 10,
+    marginBottom: 16,
+  },
+  presetBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  presetText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    marginBottom: 10,
+  },
+  fontRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  fontBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fontBtnSmall: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  fontBtnLarge: {
+    fontSize: 19,
+    fontWeight: '700',
+  },
+  fontIndicator: {
+    paddingHorizontal: 14,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fontSizeValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  boldBtn: {
+    paddingHorizontal: 16,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boldBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  themeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  themeChip: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  themeCheck: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+  },
+  themeChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  toggleCard: {
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  toggleLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  toggleDesc: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+});
