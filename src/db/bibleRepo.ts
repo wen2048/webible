@@ -13,7 +13,10 @@ import {
   SearchResultItem,
 } from '../types/bible';
 // Platform-resolved by Metro: driver.native.ts on iOS/Android, driver.web.ts on Web
-import { bibleDbDriver, userDbDriver } from './driver';
+import { bibleDbDriver, userDbDriver as rawUserDbDriver } from './driver';
+import { wrapUserDbWithSync } from '../services/cloudSync';
+
+const userDbDriver = wrapUserDbWithSync(rawUserDbDriver);
 
 let booksCache: BookInfo[] | null = null;
 let booksMapCache: Map<number, BookInfo> | null = null;

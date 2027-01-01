@@ -58,7 +58,7 @@ export interface UserDbDriver {
   getRoundRecords(roundId: number): Promise<ReadingPlanRecord[]>;
   togglePlanDayRecord(roundId: number, day: number): Promise<{ checked: boolean; record?: ReadingPlanRecord }>;
 
-  // Backup / Restore
+  // Backup / Restore & Cloud Sync
   exportBackup(): Promise<BackupPayload>;
   importBackup(payload: BackupPayload): Promise<{
     bookmarks: number;
@@ -68,4 +68,5 @@ export interface UserDbDriver {
     rounds: number;
     records: number;
   }>;
+  replaceAllUserData(payload: BackupPayload): Promise<void>;
 }

@@ -308,6 +308,27 @@ class WebUserDbDriver implements UserDbDriver {
       records: recCount,
     };
   }
+
+  async replaceAllUserData(payload: BackupPayload): Promise<void> {
+    const s = emptyStore();
+    for (const b of [...(payload.bookmarks ?? [])].reverse()) s.bookmarks.unshift({ ...b, _id: s.nextId++ });
+    for (const n of [...(payload.notes ?? [])].reverse()) s.notes.unshift({ ...n, _id: s.nextId++ });
+    for (const e of payload.emphases ?? []) s.emphases.push({ ...e, _id: s.nextId++ });
+    for (const h of [...(payload.history ?? [])].reverse()) s.history.unshift({ ...h, _id: s.nextId++ });
+    const roundIdMap = new Map<number, number>();
+    for (const r of payload.readingPlanRounds ?? []) {
+      const nid = s.nextId++;
+      roundIdMap.set(r._id, nid);
+      s.rounds.push({ ...r, _id: nid });
+    }
+    for (const rec of payload.readingPlanRecords ?? []) {
+      const mapped = roundIdMap.get(rec.round_id);
+      if (mapped) {
+        s.records.push({ ...rec, _id: s.nextId++, round_id: mapped });
+      }
+    }
+    writeStore(s);
+  }
 }
 
 export const bibleDbDriver: BibleDbDriver = new WebBibleDbDriver();

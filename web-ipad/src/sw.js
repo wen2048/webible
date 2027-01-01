@@ -1,5 +1,5 @@
 /* Old-Safari-safe Service Worker (no optional chaining / ES2020 syntax) */
-var CACHE_NAME = 'webible-ipad-shell-v1';
+var CACHE_NAME = 'webible-ipad-shell-v2';
 var SHELL_ASSETS = [
   './',
   './index.html',
@@ -43,6 +43,9 @@ self.addEventListener('activate', function (event) {
 self.addEventListener('fetch', function (event) {
   var req = event.request;
   if (req.method !== 'GET') return;
+
+  // Never intercept cross-origin APIs (e.g. cloud sync worker)
+  if (req.url.indexOf(self.location.origin) !== 0) return;
 
   // Never cache version.json so update checks stay fresh
   if (req.url.indexOf('version.json') !== -1) {

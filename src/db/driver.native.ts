@@ -447,6 +447,61 @@ class NativeUserDbDriver implements UserDbDriver {
     });
     return { bookmarks: bCount, notes: nCount, emphases: eCount, history: hCount, rounds: rCount, records: recCount };
   }
+
+  async replaceAllUserData(payload: BackupPayload): Promise<void> {
+    const db = await this.getDb();
+    await db.withTransactionAsync(async () => {
+      await db.runAsync('DELETE FROM book_mark');
+      await db.runAsync('DELETE FROM note');
+      await db.runAsync('DELETE FROM emphasis');
+      await db.runAsync('DELETE FROM history');
+      await db.runAsync('DELETE FROM reading_plan_record');
+      await db.runAsync('DELETE FROM reading_plan_round');
+
+      // Insert oldest-first so ORDER BY _id DESC displays newest items first
+      for (const b of [...(payload.bookmarks ?? [])].reverse()) {
+        await db.runAsync(
+          'INSERT INTO book_mark(book_index, chapter, section, flag, content, time, version) VALUES (?,?,?,?,?,?,?)',
+          [b.book_index, b.chapter, b.section, b.flag ?? 0, b.content, b.time, b.version ?? 'rcuv']
+        );
+      }
+      for (const n of [...(payload.notes ?? [])].reverse()) {
+        await db.runAsync(
+          'INSERT INTO note(version, book_index, chapter, section, flag, title, note, time) VALUES (?,?,?,?,?,?,?,?)',
+          [n.version ?? 'rcuv', n.book_index, n.chapter, n.section, n.flag ?? 0, n.title ?? '', n.note, n.time]
+        );
+      }
+      for (const e of payload.emphases ?? []) {
+        await db.runAsync(
+          'INSERT INTO emphasis(book_index, chapter, section, flag, location, length, type, version) VALUES (?,?,?,?,?,?,?,?)',
+          [e.book_index, e.chapter, e.section, e.flag ?? 0, e.location, e.length, e.type, e.version ?? 'rcuv']
+        );
+      }
+      for (const h of [...(payload.history ?? [])].reverse()) {
+        await db.runAsync(
+          'INSERT INTO history(book_index, chapter, section, flag, content, time, version) VALUES (?,?,?,?,?,?,?)',
+          [h.book_index, h.chapter, h.section, h.flag ?? 0, h.content, h.time, h.version ?? 'rcuv']
+        );
+      }
+      const roundIdMap = new Map<number, number>();
+      for (const r of payload.readingPlanRounds ?? []) {
+        const res = await db.runAsync(
+          'INSERT INTO reading_plan_round(type, ot, current, total, start_time, end_time, use_time) VALUES (?,?,?,?,?,?,?)',
+          [r.type, r.ot, r.current, r.total, r.start_time, r.end_time ?? null, r.use_time ?? 0]
+        );
+        roundIdMap.set(r._id, res.lastInsertRowId);
+      }
+      for (const rec of payload.readingPlanRecords ?? []) {
+        const mappedId = roundIdMap.get(rec.round_id);
+        if (mappedId) {
+          await db.runAsync(
+            'INSERT INTO reading_plan_record(day, time, round_id) VALUES (?,?,?)',
+            [rec.day, rec.time, mappedId]
+          );
+        }
+      }
+    });
+  }
 }
 
 export const bibleDbDriver: BibleDbDriver = new NativeBibleDbDriver();

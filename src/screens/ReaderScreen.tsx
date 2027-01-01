@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -29,6 +30,7 @@ import { THEMES } from '../constants/themes';
 import { VERSION_META_MAP } from '../constants/versions';
 import { getChapterBundle, getLexiconEntry, userDbDriver } from '../db/bibleRepo';
 import { RootStackParamList } from '../navigation/types';
+import { runCloudSync, setOnSyncedPositionListener } from '../services/cloudSync';
 import { checkForAppUpdate, dismissUpdateVersion, RemoteUpdateInfo } from '../services/updater';
 import { useAppStore } from '../store/useAppStore';
 import {
@@ -109,6 +111,30 @@ export function ReaderScreen({ navigation }: Props) {
         .catch(() => {});
     }, 2500);
     return () => clearTimeout(t);
+  }, []);
+
+  // Automatic zero-config bidirectional cloud sync (startup + foreground resume)
+  useEffect(() => {
+    setOnSyncedPositionListener((bIdx, ch) => {
+      const bk = useAppStore.getState().books.find((b) => b.id === bIdx);
+      setToast(`已同步进度：${bk?.name_zh ?? ''} 第${ch}章`);
+    });
+
+    const startupTimer = setTimeout(() => {
+      runCloudSync({ reason: 'startup' }).catch(() => {});
+    }, 500);
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        runCloudSync({ reason: 'resume', minIntervalMs: 5000 }).catch(() => {});
+      }
+    });
+
+    return () => {
+      clearTimeout(startupTimer);
+      appStateSub.remove();
+      setOnSyncedPositionListener(null);
+    };
   }, []);
 
   // Multi-select state

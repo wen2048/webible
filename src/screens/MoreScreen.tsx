@@ -9,6 +9,7 @@ import { UpdateModal } from '../components/UpdateModal';
 import { APP_VERSION, WEB_APP_URL } from '../constants/appVersion';
 import { THEMES } from '../constants/themes';
 import { RootStackParamList } from '../navigation/types';
+import { runCloudSync } from '../services/cloudSync';
 import { checkForAppUpdate, RemoteUpdateInfo } from '../services/updater';
 import { useAppStore } from '../store/useAppStore';
 
@@ -23,12 +24,41 @@ export function MoreScreen({ navigation }: Props) {
   const bookIndex = useAppStore((s) => s.bookIndex);
   const chapter = useAppStore((s) => s.chapter);
   const appearance = useAppStore((s) => s.appearance);
+  const lastSyncAt = useAppStore((s) => s.lastSyncAt);
+  const syncStatus = useAppStore((s) => s.syncStatus);
   const theme = THEMES[appearance.theme];
   const [toast, setToast] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<RemoteUpdateInfo | null>(null);
 
   const curBook = books.find((b) => b.id === bookIndex);
+
+  const formatSyncTime = (ts: number | null): string => {
+    if (!ts) return '尚未同步，点击立即同步';
+    const diff = Date.now() - ts;
+    if (diff < 60_000) return '上次同步：刚刚';
+    const d = new Date(ts);
+    const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
+    return `上次同步：${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const handleManualSync = async () => {
+    if (syncStatus === 'syncing') return;
+    setToast('正在同步阅读进度与笔记…');
+    const res = await runCloudSync({ reason: 'manual' });
+    if (!res.ok) {
+      setToast(`同步失败：${res.error || '请检查网络'}`);
+      return;
+    }
+    if (res.positionChanged && res.bookIndex && res.chapter) {
+      const bk = books.find((b) => b.id === res.bookIndex);
+      setToast(`同步成功，已更新到 ${bk?.name_zh ?? ''} 第${res.chapter}章`);
+    } else if (res.dataChanged) {
+      setToast('同步成功，已合并来自其他设备的记录');
+    } else {
+      setToast('云端同步完成，已是最新进度');
+    }
+  };
 
   const handleCheckUpdate = async () => {
     if (checkingUpdate) return;
@@ -119,6 +149,13 @@ export function MoreScreen({ navigation }: Props) {
 
   const systemItems: MenuRow[] = [
     {
+      icon: 'sync-outline',
+      iconColor: '#206AC8',
+      title: syncStatus === 'syncing' ? '正在云端同步…' : '云端自动同步（立即同步）',
+      subtitle: `手机与 iPad 网页版自动互通阅读进度与打卡 · ${formatSyncTime(lastSyncAt)}`,
+      onPress: handleManualSync,
+    },
+    {
       icon: 'cloud-download-outline',
       iconColor: '#D75850',
       title: checkingUpdate ? '正在检查新版本…' : `检查新版本（当前 v${APP_VERSION}）`,
@@ -150,7 +187,7 @@ export function MoreScreen({ navigation }: Props) {
       icon: 'shield-checkmark-outline',
       iconColor: '#8E7367',
       title: '隐私政策',
-      subtitle: '100% 本地离线存储，零第三方数据追踪',
+      subtitle: '经文全量离线，个人阅读进度通过私有云端自动同步',
       onPress: () => navigation.navigate('Privacy'),
     },
   ];

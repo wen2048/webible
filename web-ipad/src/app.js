@@ -5,8 +5,12 @@
   var SETTINGS_KEY = 'webible_ipad_settings_v1';
   var POS_KEY = 'webible_ipad_pos_v1';
   var USER_KEY = 'webible_user_data_v2'; // Same schema as native/web app for 100% backup compatibility
+  var SYNC_META_KEY = 'webible_ipad_sync_meta_v1';
   var IDB_NAME = 'webible_ipad_offline_v1';
   var IDB_STORE = 'books';
+  var CLOUD_SYNC_BASE = 'https://webible-sync.lovegoodapp.com/sync';
+  var syncProfileMatch = (typeof location !== 'undefined' && location.search) ? location.search.match(/[?&]sync_profile=([a-zA-Z0-9_-]+)/) : null;
+  var CLOUD_SYNC_URL = syncProfileMatch ? (CLOUD_SYNC_BASE + '?profile=' + syncProfileMatch[1]) : CLOUD_SYNC_BASE;
 
   var VERSIONS = [
     { id: 'rcuv', name: '恢复本（简体）', shortName: '恢复本', desc: '含纲目、注解、串珠与书介', lang: 'zh-CN' },
@@ -53,6 +57,7 @@
     bookDataMem: {},
     bookIndex: 1,
     chapter: 1,
+    posUpdatedAt: 0,
     targetSection: null,
     chromeVisible: true,
     sidebarOpen: false,
@@ -91,7 +96,16 @@
     idb: null,
     cachedBookIds: {},
     lastScrollY: 0,
-    toastTimer: null
+    toastTimer: null,
+    syncMeta: {
+      deleted: { bookmarks: {}, notes: {}, emphases: {}, rounds: {}, records: {} },
+      emphasesUpdatedAt: {},
+      lastSyncAt: null
+    },
+    syncInFlight: false,
+    pendingResync: false,
+    syncTimer: null,
+    lastSyncDoneMs: 0
   };
 
   function $(id) { return document.getElementById(id); }
@@ -318,6 +332,8 @@
         var pos = JSON.parse(p);
         if (pos.bookIndex) state.bookIndex = pos.bookIndex;
         if (pos.chapter) state.chapter = pos.chapter;
+        var nonDef = state.bookIndex !== 1 || state.chapter !== 1;
+        state.posUpdatedAt = (typeof pos.updatedAt === 'number' && pos.updatedAt > 0) ? pos.updatedAt : (nonDef ? 1 : 0);
       }
       var u = localStorage.getItem(USER_KEY);
       if (u) {
@@ -325,6 +341,21 @@
         for (var uk in ud) {
           if (Object.prototype.hasOwnProperty.call(ud, uk)) state.userData[uk] = ud[uk];
         }
+      }
+      var sm = localStorage.getItem(SYNC_META_KEY);
+      if (sm) {
+        var parsedSm = JSON.parse(sm);
+        if (parsedSm && parsedSm.deleted) {
+          var buckets = ['bookmarks', 'notes', 'emphases', 'rounds', 'records'];
+          for (var bi = 0; bi < buckets.length; bi++) {
+            var bk = buckets[bi];
+            if (parsedSm.deleted[bk] && typeof parsedSm.deleted[bk] === 'object') {
+              state.syncMeta.deleted[bk] = parsedSm.deleted[bk];
+            }
+          }
+        }
+        if (parsedSm && parsedSm.emphasesUpdatedAt) state.syncMeta.emphasesUpdatedAt = parsedSm.emphasesUpdatedAt;
+        if (parsedSm && typeof parsedSm.lastSyncAt === 'number') state.syncMeta.lastSyncAt = parsedSm.lastSyncAt;
       }
       if (state.userData.rounds && state.userData.rounds.length > 0) {
         state.activeRoundId = state.userData.rounds[0]._id;
@@ -337,11 +368,230 @@
   }
 
   function savePosition() {
-    try { localStorage.setItem(POS_KEY, JSON.stringify({ bookIndex: state.bookIndex, chapter: state.chapter })); } catch (e) {}
+    try {
+      localStorage.setItem(POS_KEY, JSON.stringify({
+        bookIndex: state.bookIndex,
+        chapter: state.chapter,
+        updatedAt: state.posUpdatedAt
+      }));
+    } catch (e) {}
   }
 
-  function saveUserData() {
+  function saveSyncMeta() {
+    try { localStorage.setItem(SYNC_META_KEY, JSON.stringify(state.syncMeta)); } catch (e) {}
+  }
+
+  function saveUserData(skipSync) {
     try { localStorage.setItem(USER_KEY, JSON.stringify(state.userData)); } catch (e) {}
+    if (!skipSync) scheduleCloudSync(900);
+  }
+
+  // ===== Zero-Config Bidirectional Cloud Sync =====
+  function syncRoundKey(r) {
+    return String(Number(r.type) || 0) + '|' + String(Number(r.ot) || 0) + '|' + String(r.start_time || '');
+  }
+
+  function syncVerseKey(x) {
+    return String(Number(x.book_index) || 1) + '|' + String(Number(x.chapter) || 1) + '|' + String(Number(x.section) || 1) + '|' + String(Number(x.flag) || 0);
+  }
+
+  function syncNoteContentKey(n) {
+    return syncVerseKey(n) + '|' + String(n.title || '') + '|' + String(n.note || '');
+  }
+
+  function recordSyncTombstone(bucket, key) {
+    var now = Date.now();
+    var map = state.syncMeta.deleted[bucket];
+    if (!map) {
+      map = {};
+      state.syncMeta.deleted[bucket] = map;
+    }
+    if (!map[key] || now > map[key]) map[key] = now;
+    saveSyncMeta();
+  }
+
+  function computeSyncFingerprint(ud) {
+    var rMap = {};
+    var rounds = (ud.rounds || []).map(function (r) {
+      var rk = syncRoundKey(r);
+      rMap[r._id] = rk;
+      return rk + '|' + (r.current || 0) + '|' + (r.total || 0) + '|' + (r.end_time || '');
+    }).sort();
+    var records = (ud.records || []).map(function (rec) {
+      return (rMap[rec.round_id] || rec.round_id) + '|' + rec.day + '|' + rec.time;
+    }).sort();
+    var bookmarks = (ud.bookmarks || []).map(function (b) {
+      return syncVerseKey(b) + '|' + b.time;
+    }).sort();
+    var notes = (ud.notes || []).map(function (n) {
+      return syncNoteContentKey(n) + '|' + n.time;
+    }).sort();
+    var emphases = (ud.emphases || []).map(function (e) {
+      return syncVerseKey(e) + '|' + (e.version || 'rcuv') + '|' + e.location + '|' + e.length + '|' + e.type;
+    }).sort();
+    var history = (ud.history || []).map(function (h) {
+      return h.book_index + '|' + h.chapter + '|' + h.time;
+    }).sort();
+    return JSON.stringify({ r: rounds, rec: records, bm: bookmarks, n: notes, e: emphases, h: history });
+  }
+
+  function formatSyncTimeLabel(ts) {
+    if (!ts) return '尚未同步';
+    var diff = Date.now() - ts;
+    if (diff < 60000) return '刚刚';
+    var d = new Date(ts);
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function scheduleCloudSync(delayMs) {
+    if (state.syncTimer) clearTimeout(state.syncTimer);
+    state.syncTimer = setTimeout(function () {
+      state.syncTimer = null;
+      runCloudSync('auto', 0);
+    }, typeof delayMs === 'number' ? delayMs : 1000);
+  }
+
+  function runCloudSync(reason, minIntervalMs, onDone) {
+    if (minIntervalMs && (Date.now() - state.lastSyncDoneMs < minIntervalMs)) {
+      if (onDone) onDone({ ok: true, skipped: true });
+      return;
+    }
+    if (state.syncInFlight) {
+      state.pendingResync = true;
+      if (onDone) onDone({ ok: true, queued: true });
+      return;
+    }
+    state.syncInFlight = true;
+
+    var localFp = computeSyncFingerprint(state.userData);
+    var payload = {
+      schemaVersion: 3,
+      app: 'webible',
+      updatedAt: Date.now(),
+      position: {
+        bookIndex: state.bookIndex,
+        chapter: state.chapter,
+        updatedAt: state.posUpdatedAt,
+        device: 'ipad-web'
+      },
+      bookmarks: state.userData.bookmarks || [],
+      history: state.userData.history || [],
+      emphases: state.userData.emphases || [],
+      emphasesUpdatedAt: state.syncMeta.emphasesUpdatedAt || {},
+      notes: state.userData.notes || [],
+      readingPlanRounds: state.userData.rounds || [],
+      readingPlanRecords: state.userData.records || [],
+      deleted: state.syncMeta.deleted || { bookmarks: {}, notes: {}, emphases: {}, rounds: {}, records: {} }
+    };
+
+    var finished = false;
+    function finish(res) {
+      if (finished) return;
+      finished = true;
+      state.syncInFlight = false;
+      if (onDone) onDone(res);
+      if (state.pendingResync) {
+        state.pendingResync = false;
+        scheduleCloudSync(600);
+      }
+    }
+
+    var timeoutId = setTimeout(function () {
+      finish({ ok: false, error: '连接超时' });
+    }, 8500);
+
+    fetch(CLOUD_SYNC_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return resp.json();
+    }).then(function (json) {
+      clearTimeout(timeoutId);
+      if (!json || !json.ok || !json.data) throw new Error('同步返回异常');
+      var merged = json.data;
+      var now = Date.now();
+      state.lastSyncDoneMs = now;
+      state.syncMeta.lastSyncAt = now;
+      if (merged.deleted) state.syncMeta.deleted = merged.deleted;
+      if (merged.emphasesUpdatedAt) state.syncMeta.emphasesUpdatedAt = merged.emphasesUpdatedAt;
+      saveSyncMeta();
+
+      var posChanged = false;
+      if (merged.position && merged.position.updatedAt > state.posUpdatedAt && !state.tts.speaking) {
+        var targetBook = state.booksById[merged.position.bookIndex];
+        var clampedCh = targetBook ? Math.max(1, Math.min(targetBook.chapters, merged.position.chapter)) : Math.max(1, merged.position.chapter);
+        posChanged = (state.bookIndex !== merged.position.bookIndex || state.chapter !== clampedCh);
+        state.bookIndex = merged.position.bookIndex;
+        state.chapter = clampedCh;
+        state.posUpdatedAt = merged.position.updatedAt;
+        savePosition();
+      }
+
+      var mergedUd = {
+        bookmarks: merged.bookmarks || [],
+        history: merged.history || [],
+        emphases: merged.emphases || [],
+        notes: merged.notes || [],
+        rounds: merged.readingPlanRounds || [],
+        records: merged.readingPlanRecords || []
+      };
+      var dataChanged = computeSyncFingerprint(mergedUd) !== localFp;
+      if (dataChanged) {
+        var oldActiveKey = null;
+        if (state.activeRoundId) {
+          for (var ri = 0; ri < state.userData.rounds.length; ri++) {
+            if (state.userData.rounds[ri]._id === state.activeRoundId) {
+              oldActiveKey = syncRoundKey(state.userData.rounds[ri]);
+              break;
+            }
+          }
+        }
+        var maxId = 1;
+        var allArrs = [mergedUd.bookmarks, mergedUd.history, mergedUd.emphases, mergedUd.notes, mergedUd.rounds, mergedUd.records];
+        for (var ai = 0; ai < allArrs.length; ai++) {
+          for (var aj = 0; aj < allArrs[ai].length; aj++) {
+            if (allArrs[ai][aj]._id >= maxId) maxId = allArrs[ai][aj]._id + 1;
+          }
+        }
+        state.userData = {
+          nextId: maxId,
+          bookmarks: mergedUd.bookmarks,
+          history: mergedUd.history,
+          emphases: mergedUd.emphases,
+          notes: mergedUd.notes,
+          rounds: mergedUd.rounds,
+          records: mergedUd.records
+        };
+        if (oldActiveKey) {
+          var foundId = null;
+          for (var rj = 0; rj < state.userData.rounds.length; rj++) {
+            if (syncRoundKey(state.userData.rounds[rj]) === oldActiveKey) {
+              foundId = state.userData.rounds[rj]._id;
+              break;
+            }
+          }
+          state.activeRoundId = foundId || (state.userData.rounds[0] ? state.userData.rounds[0]._id : null);
+        } else if (!state.activeRoundId && state.userData.rounds.length > 0) {
+          state.activeRoundId = state.userData.rounds[0]._id;
+        }
+        saveUserData(true);
+      }
+
+      if (posChanged || dataChanged) {
+        renderChapter();
+        renderSidebarIfOpen();
+      }
+      if (posChanged && reason !== 'manual') {
+        var bInfo = state.booksById[state.bookIndex];
+        showToast('已同步进度：' + (bInfo ? bInfo.name : '') + ' 第' + state.chapter + '章');
+      }
+      finish({ ok: true, positionChanged: posChanged, dataChanged: dataChanged });
+    }).catch(function (err) {
+      clearTimeout(timeoutId);
+      finish({ ok: false, error: err && err.message ? err.message : '网络不可用' });
+    });
   }
 
   function applyTheme() {
@@ -474,7 +724,7 @@
           version: state.settings.enabledVersions[0] || 'rcuv'
         });
         if (state.userData.history.length > 100) state.userData.history = state.userData.history.slice(0, 100);
-        saveUserData();
+        saveUserData(true);
       }
 
       paintChapterDom(book, chData);
@@ -640,9 +890,11 @@
     if (!b) return;
     state.bookIndex = bookIndex;
     state.chapter = Math.max(1, Math.min(b.chapters, chapter));
+    state.posUpdatedAt = Date.now();
     state.targetSection = section || null;
     savePosition();
     renderChapter();
+    scheduleCloudSync(1200);
   }
 
   function goPrevChapter() {
@@ -818,7 +1070,9 @@
       }
       if (t.dataset.delBm) {
         var delId = parseInt(t.dataset.delBm, 10);
+        var delTarget = state.userData.bookmarks.filter(function (x) { return x._id === delId; })[0];
         state.userData.bookmarks = state.userData.bookmarks.filter(function (x) { return x._id !== delId; });
+        if (delTarget) recordSyncTombstone('bookmarks', syncVerseKey(delTarget));
         saveUserData();
         renderInner();
         renderChapter();
@@ -892,6 +1146,7 @@
           state.userData.bookmarks = state.userData.bookmarks.filter(function (bm) {
             return !(bm.book_index === book.id && bm.chapter === state.chapter && bm.section === sec && (bm.flag || 0) === flag);
           });
+          recordSyncTombstone('bookmarks', syncVerseKey({ book_index: book.id, chapter: state.chapter, section: sec, flag: flag }));
           showToast('取消收藏成功');
         } else {
           state.userData.bookmarks.unshift({
@@ -1151,7 +1406,7 @@
           if (!window.caches) { showToast('当前浏览器不支持图表离线缓存'); return; }
           downloading = true;
           render('正在缓存 9 张高清图表…', 20);
-          caches.open('webible-ipad-shell-v1').then(function (cache) {
+          caches.open('webible-ipad-shell-v2').then(function (cache) {
             return cache.addAll(MAPS.map(function (m) { return m.file; }));
           }).then(function () {
             downloading = false;
@@ -1526,7 +1781,9 @@
           if (state.userData.records[i].round_id === roundId && state.userData.records[i].day === day) { idx = i; break; }
         }
         if (idx >= 0) {
+          var roundObj = state.userData.rounds.filter(function (r) { return r._id === roundId; })[0];
           state.userData.records.splice(idx, 1);
+          if (roundObj) recordSyncTombstone('records', syncRoundKey(roundObj) + '|' + day);
           showToast('已取消打卡');
         } else {
           state.userData.records.push({ _id: state.userData.nextId++, day: day, time: new Date().toISOString(), round_id: roundId });
@@ -1563,6 +1820,8 @@
       if (!body) { showToast('请填写笔记内容'); return; }
       var title = ($('note-title-in').value || '').trim();
       if (existingNote) {
+        recordSyncTombstone('notes', syncVerseKey(existingNote) + '|' + String(existingNote.time || ''));
+        recordSyncTombstone('notes', syncNoteContentKey(existingNote));
         existingNote.title = title;
         existingNote.note = body;
         existingNote.time = new Date().toISOString();
@@ -1609,7 +1868,12 @@
       var del = e.target.closest('[data-del-note]');
       if (del) {
         var id = parseInt(del.dataset.delNote, 10);
+        var delNote = state.userData.notes.filter(function (x) { return x._id === id; })[0];
         state.userData.notes = state.userData.notes.filter(function (x) { return x._id !== id; });
+        if (delNote) {
+          recordSyncTombstone('notes', syncVerseKey(delNote) + '|' + String(delNote.time || ''));
+          recordSyncTombstone('notes', syncNoteContentKey(delNote));
+        }
         saveUserData();
         render();
         renderChapter();
@@ -1716,6 +1980,7 @@
     var div = document.createElement('div');
     div.innerHTML =
       '<div class="card-list">' +
+        '<button class="card-row" data-mact="sync" type="button"><div><div class="card-row-title" style="color:var(--accent)">云端自动同步（立即同步）</div><div class="card-row-sub">与手机 App 自动互通阅读进度、读经打卡与笔记 · 上次同步：' + escHtml(formatSyncTimeLabel(state.syncMeta.lastSyncAt)) + '</div></div><span>↻</span></button>' +
         '<button class="card-row" data-mact="notes" type="button"><div><div class="card-row-title">灵修笔记</div><div class="card-row-sub">管理全部经文笔记（共 ' + state.userData.notes.length + ' 条）</div></div><span>›</span></button>' +
         '<button class="card-row" data-mact="maps" type="button"><div><div class="card-row-title">圣经图表（9张）</div><div class="card-row-sub">地图、保罗行程、神新约的经纶与七十个七</div></div><span>›</span></button>' +
         '<button class="card-row" data-mact="intro" type="button"><div><div class="card-row-title">查看本卷书介（' + escHtml(b ? b.name : '') + '）</div><div class="card-row-sub">著者、著时、主题与书卷背景</div></div><span>›</span></button>' +
@@ -1728,7 +1993,25 @@
       var btn = e.target.closest('button[data-mact]');
       if (!btn) return;
       var act = btn.dataset.mact;
-      if (act === 'notes') openNotesListSheet();
+      if (act === 'sync') {
+        showToast('正在同步阅读进度…');
+        runCloudSync('manual', 0, function (res) {
+          if (!res || !res.ok) {
+            showToast('同步失败：' + ((res && res.error) || '请检查网络'));
+          } else if (res.positionChanged) {
+            var nb = state.booksById[state.bookIndex];
+            showToast('同步成功，已跳至 ' + (nb ? nb.name : '') + ' 第' + state.chapter + '章');
+            closeModal();
+          } else if (res.dataChanged) {
+            showToast('同步成功，已合并最新记录');
+            openMoreSheet();
+          } else {
+            showToast('云端同步完成，已是最新进度');
+            openMoreSheet();
+          }
+        });
+      }
+      else if (act === 'notes') openNotesListSheet();
       else if (act === 'maps') openMapsSheet();
       else if (act === 'intro') openBookIntroSheet();
       else if (act === 'offline') openOfflineSheet();
@@ -1882,6 +2165,34 @@
       }
       state.lastScrollY = y;
     }, { passive: true });
+
+    // Disable double-tap zoom across old iOS/iPadOS Safari while preserving single-tap & rapid button clicks
+    document.addEventListener('dblclick', function (e) {
+      e.preventDefault();
+    }, false);
+    var lastTouchEndMs = 0;
+    document.addEventListener('touchend', function (e) {
+      var now = Date.now();
+      var target = e.target;
+      var isControl = target && target.closest && target.closest('button, a, input, textarea, select');
+      if (now - lastTouchEndMs <= 320 && !isControl && (!e.touches || e.touches.length === 0)) {
+        e.preventDefault();
+      }
+      lastTouchEndMs = now;
+    }, { passive: false });
+
+    // Auto-sync on tab return / foreground / network reconnect
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        runCloudSync('resume', 5000);
+      }
+    });
+    window.addEventListener('focus', function () {
+      runCloudSync('resume', 8000);
+    });
+    window.addEventListener('online', function () {
+      runCloudSync('resume', 2000);
+    });
   }
 
   function registerSw() {
@@ -1904,6 +2215,9 @@
         state.booksById[meta.books[i].id] = meta.books[i];
       }
       renderChapter();
+      setTimeout(function () {
+        runCloudSync('startup', 0);
+      }, 500);
     }).catch(function (err) {
       $('reader-content').innerHTML = '<div class="loading-box">初始化失败：' + escHtml(err.message || String(err)) + '</div>';
     });

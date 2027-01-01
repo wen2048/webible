@@ -19,6 +19,7 @@ import {
 } from '../src/utils/textHelpers';
 import { BookInfo, EmphasisRecord, FootnoteItem, ReadingPlanRecord, ReadingPlanRound } from '../src/types/bible';
 import { compareSemver, isUpdateAvailable } from '../src/utils/versionUtils';
+import { computeUserDataFingerprint, roundNaturalKey, verseNaturalKey } from '../src/utils/syncHelpers';
 
 test('buildVerseSegments merges footnotes (including null cross-ref), beads, and 6-color emphases without losing chars', () => {
   const content = '起初神创造诸天与地，';
@@ -170,4 +171,34 @@ test('App update version comparison handles versionCode and semver reliably', ()
   assert.equal(isUpdateAvailable({ version: '2.0.3', versionCode: 4 }, '2.0.3', 4), false);
   assert.equal(isUpdateAvailable({ version: '2.0.3', versionCode: 5 }, '2.0.3', 4), true);
   assert.equal(isUpdateAvailable({ version: '2.1.0' }, '2.0.3', 4), true);
+});
+
+test('Cloud sync fingerprinting is invariant to local auto-increment _id differences', () => {
+  const a = {
+    bookmarks: [
+      { _id: 1, book_index: 45, chapter: 8, section: 28, flag: 0, content: '万有', time: '2027-01-01T08:00:00Z', version: 'rcuv' },
+    ],
+    notes: [],
+    emphases: [],
+    history: [],
+    readingPlanRounds: [
+      { _id: 9, type: 0 as const, ot: 0, current: 1, total: 364, start_time: '2027-01-01T07:00:00Z', end_time: null, use_time: 0 },
+    ],
+    readingPlanRecords: [{ _id: 99, day: 1, time: '2027-01-01T07:10:00Z', round_id: 9 }],
+  };
+  const b = {
+    bookmarks: [
+      { _id: 42, book_index: 45, chapter: 8, section: 28, flag: 0, content: '万有', time: '2027-01-01T08:00:00Z', version: 'rcuv' },
+    ],
+    notes: [],
+    emphases: [],
+    history: [],
+    readingPlanRounds: [
+      { _id: 1, type: 0 as const, ot: 0, current: 1, total: 364, start_time: '2027-01-01T07:00:00Z', end_time: null, use_time: 0 },
+    ],
+    readingPlanRecords: [{ _id: 1, day: 1, time: '2027-01-01T07:10:00Z', round_id: 1 }],
+  };
+  assert.equal(roundNaturalKey(a.readingPlanRounds[0]), roundNaturalKey(b.readingPlanRounds[0]));
+  assert.equal(verseNaturalKey(a.bookmarks[0]), verseNaturalKey(b.bookmarks[0]));
+  assert.equal(computeUserDataFingerprint(a), computeUserDataFingerprint(b));
 });
