@@ -21,6 +21,7 @@ import { AudioPlayerBar } from '../components/AudioPlayerBar';
 import { BookDrawerModal } from '../components/BookDrawerModal';
 import { FootnoteBeadSheet, StudySheetContent } from '../components/FootnoteBeadSheet';
 import { ToastBanner } from '../components/ToastBanner';
+import { UpdateModal } from '../components/UpdateModal';
 import { VerseActionSheet } from '../components/VerseActionSheet';
 import { VerseRow } from '../components/VerseRow';
 import { VersionCompareSheet } from '../components/VersionCompareSheet';
@@ -28,6 +29,7 @@ import { THEMES } from '../constants/themes';
 import { VERSION_META_MAP } from '../constants/versions';
 import { getChapterBundle, getLexiconEntry, userDbDriver } from '../db/bibleRepo';
 import { RootStackParamList } from '../navigation/types';
+import { checkForAppUpdate, dismissUpdateVersion, RemoteUpdateInfo } from '../services/updater';
 import { useAppStore } from '../store/useAppStore';
 import {
   BeadItem,
@@ -91,7 +93,23 @@ export function ReaderScreen({ navigation }: Props) {
   const [speakTrigger, setSpeakTrigger] = useState<{ section: number; nonce: number } | null>(null);
   const [studySheet, setStudySheet] = useState<StudySheetContent | null>(null);
   const [activeVerse, setActiveVerse] = useState<RecoveryVerse | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<RemoteUpdateInfo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Silent startup update check on Android (prompts modal only when remote versionCode > local)
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const t = setTimeout(() => {
+      checkForAppUpdate({ silent: true })
+        .then((res) => {
+          if (res.hasUpdate && res.remote) {
+            setUpdateInfo(res.remote);
+          }
+        })
+        .catch(() => {});
+    }, 2500);
+    return () => clearTimeout(t);
+  }, []);
 
   // Multi-select state
   const [multiSelect, setMultiSelect] = useState(false);
@@ -926,6 +944,17 @@ export function ReaderScreen({ navigation }: Props) {
         onOpenOriginalStudy={(b, c, s, sn) =>
           navigation.navigate('OriginalStudy', { bookIndex: b, chapter: c, section: s, initialStrong: sn })
         }
+        onNotify={setToast}
+      />
+
+      <UpdateModal
+        visible={!!updateInfo}
+        update={updateInfo}
+        theme={theme}
+        onClose={() => setUpdateInfo(null)}
+        onSkipVersion={() => {
+          if (updateInfo) dismissUpdateVersion(updateInfo.versionCode);
+        }}
         onNotify={setToast}
       />
 

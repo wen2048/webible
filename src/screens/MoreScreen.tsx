@@ -1,12 +1,15 @@
-import React from 'react';
-import { Image, Platform, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useState } from 'react';
+import { Image, Linking, Platform, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ToastBanner } from '../components/ToastBanner';
+import { UpdateModal } from '../components/UpdateModal';
+import { APP_VERSION, WEB_APP_URL } from '../constants/appVersion';
 import { THEMES } from '../constants/themes';
 import { RootStackParamList } from '../navigation/types';
+import { checkForAppUpdate, RemoteUpdateInfo } from '../services/updater';
 import { useAppStore } from '../store/useAppStore';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'More'>;
@@ -21,9 +24,37 @@ export function MoreScreen({ navigation }: Props) {
   const chapter = useAppStore((s) => s.chapter);
   const appearance = useAppStore((s) => s.appearance);
   const theme = THEMES[appearance.theme];
-  const [toast, setToast] = React.useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<RemoteUpdateInfo | null>(null);
 
   const curBook = books.find((b) => b.id === bookIndex);
+
+  const handleCheckUpdate = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    setToast('正在检查新版本…');
+    const res = await checkForAppUpdate({ silent: false });
+    setCheckingUpdate(false);
+    if (res.error) {
+      setToast(res.error);
+      return;
+    }
+    if (res.hasUpdate && res.remote) {
+      setUpdateInfo(res.remote);
+      return;
+    }
+    setToast(`你已经是最新版了（v${APP_VERSION}）`);
+  };
+
+  const handleOpenWebApp = async () => {
+    try {
+      await Linking.openURL(WEB_APP_URL);
+    } catch {
+      await Clipboard.setStringAsync(WEB_APP_URL);
+      setToast(`已复制网页版地址：${WEB_APP_URL}`);
+    }
+  };
 
   const handleShareApp = async () => {
     const msg =
@@ -88,10 +119,24 @@ export function MoreScreen({ navigation }: Props) {
 
   const systemItems: MenuRow[] = [
     {
+      icon: 'cloud-download-outline',
+      iconColor: '#D75850',
+      title: checkingUpdate ? '正在检查新版本…' : `检查新版本（当前 v${APP_VERSION}）`,
+      subtitle: '有新版本时弹窗引导一键下载最新 APK',
+      onPress: handleCheckUpdate,
+    },
+    {
+      icon: 'tablet-landscape-outline',
+      iconColor: '#63AC0B',
+      title: 'iPad / Safari 离线网页版',
+      subtitle: WEB_APP_URL,
+      onPress: handleOpenWebApp,
+    },
+    {
       icon: 'cloud-upload-outline',
       iconColor: '#206AC8',
       title: '数据备份与跨设备迁移',
-      subtitle: '导出 / 导入收藏、笔记、重点高亮与读经记录（iOS/Android 互通）',
+      subtitle: '导出 / 导入收藏、笔记、重点高亮与读经记录（iOS/Android/iPad 互通）',
       onPress: () => navigation.navigate('Backup'),
     },
     {
@@ -164,7 +209,7 @@ export function MoreScreen({ navigation }: Props) {
           <View style={{ flex: 1 }}>
             <Text style={[styles.brandName, { color: theme.text }]}>微圣经 WeBible</Text>
             <Text style={[styles.brandMeta, { color: theme.textSecondary }]}>
-              v2.0 跨平台重构版（iOS · Android · Web）
+              v{APP_VERSION} 跨平台重构版（iOS · Android · iPad 网页版）
             </Text>
             <Text style={[styles.brandStats, { color: theme.accent }]}>
               全量离线：5 大译本 · 16,657 注解 · 48 万原文词条
@@ -175,6 +220,14 @@ export function MoreScreen({ navigation }: Props) {
         {renderGroup('研读工具', studyItems)}
         {renderGroup('数据与关于', systemItems)}
       </ScrollView>
+
+      <UpdateModal
+        visible={!!updateInfo}
+        update={updateInfo}
+        theme={theme}
+        onClose={() => setUpdateInfo(null)}
+        onNotify={setToast}
+      />
 
       <ToastBanner message={toast} onDismiss={() => setToast(null)} />
     </View>

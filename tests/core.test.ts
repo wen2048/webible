@@ -18,6 +18,7 @@ import {
   toSuperscriptNumber,
 } from '../src/utils/textHelpers';
 import { BookInfo, EmphasisRecord, FootnoteItem, ReadingPlanRecord, ReadingPlanRound } from '../src/types/bible';
+import { compareSemver, isUpdateAvailable } from '../src/utils/versionUtils';
 
 test('buildVerseSegments merges footnotes (including null cross-ref), beads, and 6-color emphases without losing chars', () => {
   const content = '起初神创造诸天与地，';
@@ -159,4 +160,14 @@ test('Unicode superscript helpers format footnote numbers and bead letters witho
   assert.equal(toSuperscriptNumber(12), '¹²');
   assert.equal(toSuperscriptLetters('a'), 'ᵃ');
   assert.equal(toSuperscriptLetters('bc'), 'ᵇᶜ');
+});
+
+test('App update version comparison handles versionCode and semver reliably', () => {
+  assert.equal(compareSemver('2.0.3', '2.0.2') > 0, true);
+  assert.equal(compareSemver('2.0.3', '2.0.3'), 0);
+  assert.equal(compareSemver('2.0.1', '2.0.3') < 0, true);
+  assert.equal(isUpdateAvailable({ version: '2.0.4', versionCode: 5 }, '2.0.3', 4), true);
+  assert.equal(isUpdateAvailable({ version: '2.0.3', versionCode: 4 }, '2.0.3', 4), false);
+  assert.equal(isUpdateAvailable({ version: '2.0.3', versionCode: 5 }, '2.0.3', 4), true);
+  assert.equal(isUpdateAvailable({ version: '2.1.0' }, '2.0.3', 4), true);
 });

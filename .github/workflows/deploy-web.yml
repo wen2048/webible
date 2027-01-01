@@ -1,0 +1,99 @@
+name: Deploy iPad Safari Offline Web App (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build & Deploy iPad Offline PWA
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Decompress core Bible database
+        run: gunzip -kf assets/db/bible_core.db.gz
+
+      - name: Build static 66-book iPad Offline PWA
+        run: |
+          python3 scripts/build_ipad_web.py
+          ls -lh web-ipad/dist/
+
+      - name: Generate live version.json from latest GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, os
+
+          app_json = json.load(open("app.json", "r", encoding="utf-8"))
+          expo = app_json["expo"]
+          fallback_ver = expo["version"]
+          fallback_code = expo["android"]["versionCode"]
+
+          manifest = {
+              "version": fallback_ver,
+              "versionCode": fallback_code,
+              "downloadUrl": "https://github.com/wen2048/webible/releases/latest/download/webible-latest.apk",
+              "releasePageUrl": "https://github.com/wen2048/webible/releases/latest",
+              "notes": "微圣经最新版本更新",
+              "publishedAt": "",
+              "sizeBytes": 64000000,
+          }
+
+          try:
+              raw = subprocess.check_output(
+                  ["gh", "release", "view", "--json", "tagName,name,body,publishedAt,url,assets"],
+                  text=True,
+              )
+              rel = json.loads(raw)
+              import re
+              m = re.search(r"v?(\d+\.\d+\.\d+)", rel.get("tagName", ""))
+              if m:
+                  manifest["version"] = m.group(1)
+              mc = re.search(r"Code\s+(\d+)", rel.get("name", ""))
+              if mc:
+                  manifest["versionCode"] = int(mc.group(1))
+              manifest["notes"] = (rel.get("body") or manifest["notes"]).strip()
+              manifest["publishedAt"] = rel.get("publishedAt") or ""
+              manifest["releasePageUrl"] = rel.get("url") or manifest["releasePageUrl"]
+              assets = rel.get("assets") or []
+              apk = next((a for a in assets if (a.get("name") or "") == "webible-latest.apk"), None) or \
+                    next((a for a in assets if (a.get("name") or "").endswith(".apk")), None)
+              if apk:
+                  manifest["downloadUrl"] = apk.get("url") or manifest["downloadUrl"]
+                  manifest["sizeBytes"] = apk.get("size") or manifest["sizeBytes"]
+          except Exception as e:
+              print("No release found yet, using app.json defaults:", e)
+
+          with open("web-ipad/dist/version.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+          print("Generated version.json:", json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web-ipad/dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

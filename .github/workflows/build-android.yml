@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build-android:
@@ -17,6 +18,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Read version from app.json
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          VCODE=$(node -p "require('./app.json').expo.android.versionCode")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VCODE" >> "$GITHUB_OUTPUT"
+          echo "Building WeBible v$VERSION (versionCode=$VCODE)"
 
       - name: Decompress offline Bible databases
         run: |
@@ -66,21 +76,34 @@ jobs:
 
       - name: Rename and inspect APK
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk webible-v2.0.2-android.apk
-          ls -lh webible-v2.0.2-android.apk
+          VER="${{ steps.meta.outputs.version }}"
+          cp android/app/build/outputs/apk/release/app-release.apk "webible-v${VER}-android.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "webible-latest.apk"
+          ls -lh "webible-v${VER}-android.apk" "webible-latest.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: webible-v2.0.2-android-apk
-          path: webible-v2.0.2-android.apk
+          name: webible-v${{ steps.meta.outputs.version }}-android-apk
+          path: webible-v${{ steps.meta.outputs.version }}-android.apk
           retention-days: 30
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v2.0.2-build-${{ github.run_number }}"
-          gh release create "$TAG" webible-v2.0.2-android.apk \
-            --title "微圣经 WeBible v2.0.2 (Build #${{ github.run_number }})" \
-            --notes "v2.0.2 系统大字体深度适配：彻底修复 Android 关怀模式/系统超大字体下经卷目录章节数字被切割、书卷列挤占右侧、顶栏「搜索」被挤出屏外的问题；全面移除固定像素高度并增加系统字号缩放限幅与弹性分栏。"
+          VER="${{ steps.meta.outputs.version }}"
+          VCODE="${{ steps.meta.outputs.version_code }}"
+          TAG="v${VER}-build-${{ github.run_number }}"
+          NOTES=$(git log -1 --pretty=%B)
+          gh release create "$TAG" \
+            "webible-v${VER}-android.apk" \
+            "webible-latest.apk" \
+            --title "微圣经 WeBible v${VER} (Code ${VCODE})" \
+            --notes "$NOTES"
+
+      - name: Refresh GitHub Pages version.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run deploy-web.yml --ref main || true

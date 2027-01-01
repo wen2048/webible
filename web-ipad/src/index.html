@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=2, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="微圣经" />
+  <meta name="theme-color" content="#F7F0E3" id="meta-theme-color" />
+  <title>微圣经 · iPad 离线网页版</title>
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./app.css" />
+</head>
+<body class="theme-yellow">
+  <!-- Minimal caption shown only in full-screen immersive mode -->
+  <div id="immersive-caption" class="immersive-caption hidden" role="button" tabindex="0">创世记 1</div>
+
+  <!-- Top Navigation Bar (WeRead-style: hides in full-screen reading) -->
+  <header id="top-bar" class="top-bar">
+    <button id="btn-drawer" class="top-text-btn" type="button">目录</button>
+    <div class="top-center">
+      <button id="btn-prev-top" class="step-btn" type="button" aria-label="上一章">‹</button>
+      <button id="btn-title" class="title-btn" type="button">创世记 第1章 ▾</button>
+      <button id="btn-next-top" class="step-btn" type="button" aria-label="下一章">›</button>
+    </div>
+    <button id="btn-search" class="top-text-btn" type="button">搜索</button>
+  </header>
+
+  <!-- Active Multi-Version Banner -->
+  <div id="compare-banner" class="compare-banner hidden">
+    <span id="compare-banner-text">对照模式</span>
+    <button id="btn-reset-compare" class="pill-accent-btn" type="button">恢复单译本</button>
+  </div>
+
+  <!-- Main Workspace (iPad landscape optional sidebar + centered reading paper) -->
+  <div id="workspace" class="workspace">
+    <aside id="ipad-sidebar" class="ipad-sidebar hidden">
+      <div class="sidebar-head">
+        <div class="seg-bar">
+          <button class="seg-btn active" data-side-testament="0" type="button">旧约</button>
+          <button class="seg-btn" data-side-testament="1" type="button">新约</button>
+        </div>
+      </div>
+      <div class="sidebar-split">
+        <div id="sidebar-books" class="sidebar-books"></div>
+        <div id="sidebar-chapters" class="sidebar-chapters"></div>
+      </div>
+    </aside>
+
+    <main id="reader-scroll" class="reader-scroll">
+      <article id="reader-content" class="reader-content">
+        <div class="loading-box">正在加载圣经经文…</div>
+      </article>
+      <footer id="chapter-footer" class="chapter-footer hidden">
+        <button id="btn-prev-chapter" class="chapter-nav-btn" type="button">上一章</button>
+        <button id="btn-next-chapter" class="chapter-nav-btn" type="button">下一章</button>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Floating Mini TTS Pill (visible in full-screen mode while speaking) -->
+  <div id="tts-floating-pill" class="tts-floating-pill hidden">
+    <button id="btn-tts-pill-toggle" class="tts-pill-circle" type="button">❚❚</button>
+    <button id="btn-tts-pill-expand" class="tts-pill-label" type="button">朗读 第1节</button>
+  </div>
+
+  <!-- Compact Docked TTS Bar (visible above bottom nav when chrome is open) -->
+  <div id="tts-dock" class="tts-dock hidden">
+    <button id="btn-tts-repeat" class="tts-text-btn" type="button">顺序</button>
+    <button id="btn-tts-prev" class="tts-icon-btn" type="button">⏮</button>
+    <button id="btn-tts-play" class="tts-play-btn" type="button">▶</button>
+    <button id="btn-tts-next" class="tts-icon-btn" type="button">⏭</button>
+    <button id="btn-tts-rate" class="pill-accent-btn" type="button">1.0x</button>
+    <span id="tts-sec-label" class="tts-sec-label">就绪</span>
+    <button id="btn-tts-close" class="tts-icon-btn" type="button">✕</button>
+  </div>
+
+  <!-- Douyin-Style Pure Text Bottom Navigation Bar -->
+  <nav id="bottom-bar" class="bottom-bar">
+    <button id="nav-plan" class="nav-text-btn" type="button">计划</button>
+    <button id="nav-tts" class="nav-text-btn" type="button">朗读</button>
+    <button id="nav-appearance" class="nav-text-btn" type="button">排版</button>
+    <button id="nav-versions" class="nav-text-btn" type="button">译本</button>
+    <button id="nav-offline" class="nav-text-btn" type="button">离线</button>
+    <button id="nav-more" class="nav-text-btn" type="button">更多</button>
+  </nav>
+
+  <!-- Generic Bottom Sheet / Modal Overlay -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div id="modal-backdrop" class="modal-backdrop"></div>
+    <div id="modal-sheet" class="modal-sheet">
+      <div class="sheet-handle-wrap"><div class="sheet-handle"></div></div>
+      <div class="sheet-header">
+        <div class="sheet-titles">
+          <div id="modal-title" class="sheet-title"></div>
+          <div id="modal-subtitle" class="sheet-subtitle"></div>
+        </div>
+        <div id="modal-header-right" class="sheet-header-right"></div>
+        <button id="modal-close" class="sheet-close" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div id="modal-body" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
