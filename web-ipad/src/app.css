@@ -94,6 +94,11 @@ button {
   z-index: 20;
 }
 
+.top-spacer {
+  width: 52px;
+  flex-shrink: 0;
+}
+
 .top-text-btn {
   font-size: 16px;
   font-weight: 600;

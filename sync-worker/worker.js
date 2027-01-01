@@ -1,14 +1,19 @@
-// WeBible Ultra-Simple Cloud Sync Worker (Cloudflare Workers + D1)
-// No auth/accounts/encryption by design (single personal family profile across Android & iPad Safari).
+// WeBible Cloud Sync & R2 APK Accelerator Worker (Cloudflare Workers + D1 + R2)
+// 1. /sync  -> Zero-config family sync (Android <-> iPad Safari) backed by D1
+// 2. /apk/:tag/:filename -> Fast APAC R2-backed mirror for GitHub Release APKs
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Range',
   'Cache-Control': 'no-store, no-cache, must-revalidate',
 };
 
-const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB guard
+const GITHUB_RELEASE_BASE = 'https://github.com/wen2048/webible/releases/download';
+const TAG_RE = /^v\d+\.\d+\.\d+(-[a-zA-Z0-9._-]+)?$/;
+const FILE_RE = /^webible-[a-zA-Z0-9._-]+\.apk$/;
+
+const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB guard for sync JSON
 const TOMBSTONE_TTL_MS = 180 * 24 * 60 * 60 * 1000; // 180 days
 
 function jsonResponse(data, status = 200) {
@@ -43,25 +48,14 @@ function emptyState() {
     notes: [],
     readingPlanRounds: [],
     readingPlanRecords: [],
-    deleted: {
-      bookmarks: {},
-      notes: {},
-      emphases: {},
-      rounds: {},
-      records: {},
-    },
+    deleted: { bookmarks: {}, notes: {}, emphases: {}, rounds: {}, records: {} },
   };
 }
 
 function normalizeState(raw) {
   const base = emptyState();
   if (!raw || typeof raw !== 'object') return base;
-
   const pos = raw.position && typeof raw.position === 'object' ? raw.position : {};
-  const bookIndex = Math.max(1, Math.min(66, Number(pos.bookIndex) || 1));
-  const chapter = Math.max(1, Number(pos.chapter) || 1);
-  const posUpdatedAt = parseTs(pos.updatedAt);
-
   const del = raw.deleted && typeof raw.deleted === 'object' ? raw.deleted : {};
   const normMap = (m) => {
     const out = {};
@@ -73,15 +67,14 @@ function normalizeState(raw) {
     }
     return out;
   };
-
   return {
     schemaVersion: 3,
     app: 'webible',
     updatedAt: parseTs(raw.updatedAt),
     position: {
-      bookIndex,
-      chapter,
-      updatedAt: posUpdatedAt,
+      bookIndex: Math.max(1, Math.min(66, Number(pos.bookIndex) || 1)),
+      chapter: Math.max(1, Number(pos.chapter) || 1),
+      updatedAt: parseTs(pos.updatedAt),
       device: typeof pos.device === 'string' ? pos.device.slice(0, 32) : 'unknown',
     },
     bookmarks: Array.isArray(raw.bookmarks) ? raw.bookmarks : [],
@@ -112,21 +105,10 @@ function mergeTombstoneMap(a, b, cutoff) {
   return out;
 }
 
-function roundKey(r) {
-  return `${Number(r.type) || 0}|${Number(r.ot) || 0}|${String(r.start_time || '')}`;
-}
-
-function verseKey(x) {
-  return `${Number(x.book_index) || 1}|${Number(x.chapter) || 1}|${Number(x.section) || 1}|${Number(x.flag) || 0}`;
-}
-
-function empVerseKey(x) {
-  return `${verseKey(x)}|${String(x.version || 'rcuv')}`;
-}
-
-function noteContentKey(n) {
-  return `${verseKey(n)}|${String(n.title || '')}|${String(n.note || '')}`;
-}
+function roundKey(r) { return `${Number(r.type) || 0}|${Number(r.ot) || 0}|${String(r.start_time || '')}`; }
+function verseKey(x) { return `${Number(x.book_index) || 1}|${Number(x.chapter) || 1}|${Number(x.section) || 1}|${Number(x.flag) || 0}`; }
+function empVerseKey(x) { return `${verseKey(x)}|${String(x.version || 'rcuv')}`; }
+function noteContentKey(n) { return `${verseKey(n)}|${String(n.title || '')}|${String(n.note || '')}`; }
 
 function mergeStates(rawServer, rawIncoming, nowMs) {
   const a = normalizeState(rawServer);
@@ -141,7 +123,6 @@ function mergeStates(rawServer, rawIncoming, nowMs) {
     records: mergeTombstoneMap(a.deleted.records, b.deleted.records, cutoff),
   };
 
-  // 1. Reading position: latest updatedAt wins
   let position = a.position;
   if (b.position.updatedAt > a.position.updatedAt) {
     position = b.position;
@@ -153,7 +134,6 @@ function mergeStates(rawServer, rawIncoming, nowMs) {
     position = b.position;
   }
 
-  // 2. Bookmarks
   const bmMap = new Map();
   for (const bm of [...a.bookmarks, ...b.bookmarks]) {
     if (!bm || typeof bm !== 'object') continue;
@@ -177,7 +157,6 @@ function mergeStates(rawServer, rawIncoming, nowMs) {
     .sort((x, y) => parseTs(y.time) - parseTs(x.time))
     .map((x, idx) => ({ _id: idx + 1, ...x }));
 
-  // 3. Notes (dedup by content & timestamp, respect tombstones)
   const noteMap = new Map();
   for (const n of [...a.notes, ...b.notes]) {
     if (!n || typeof n !== 'object') continue;
@@ -203,7 +182,6 @@ function mergeStates(rawServer, rawIncoming, nowMs) {
     .sort((x, y) => parseTs(y.time) - parseTs(x.time))
     .map((x, idx) => ({ _id: idx + 1, ...x }));
 
-  // 4. Emphases (per-verse LWW when emphasesUpdatedAt is present, else union)
   const groupEmps = (list) => {
     const m = new Map();
     for (const e of list) {
@@ -240,7 +218,6 @@ function mergeStates(rawServer, rawIncoming, nowMs) {
     const maxTs = Math.max(tsA, tsB);
     if (maxTs > 0) emphasesUpdatedAt[vk] = maxTs;
     if (delTs > maxTs) continue;
-
     let chosen;
     if (tsA > 0 || tsB > 0) {
       chosen = tsB >= tsA ? (empB.get(vk) || []) : (empA.get(vk) || []);
@@ -255,7 +232,6 @@ function mergeStates(rawServer, rawIncoming, nowMs) {
   }
   const emphases = mergedEmphases.map((x, idx) => ({ _id: idx + 1, ...x }));
 
-  // 5. Reading Plan Rounds & Daily Records (matched by natural key type|ot|start_time)
   const roundMap = new Map();
   const buildIdToKey = (rounds) => {
     const m = new Map();
@@ -295,11 +271,7 @@ function mergeStates(rawServer, rawIncoming, nowMs) {
       if ((deleted.records[recKey] || 0) > ts) continue;
       const prev = recMap.get(recKey);
       if (!prev || ts >= parseTs(prev.time)) {
-        recMap.set(recKey, {
-          round_key: rk,
-          day,
-          time: String(rec.time || new Date(nowMs).toISOString()),
-        });
+        recMap.set(recKey, { round_key: rk, day, time: String(rec.time || new Date(nowMs).toISOString()) });
       }
     }
   };
@@ -309,13 +281,11 @@ function mergeStates(rawServer, rawIncoming, nowMs) {
   const sortedRounds = Array.from(roundMap.entries()).sort(
     (x, y) => parseTs(x[1].start_time) - parseTs(y[1].start_time)
   );
-  const keyToNewId = new Map();
   const readingPlanRounds = [];
   const readingPlanRecords = [];
 
   sortedRounds.forEach(([rk, r], idx) => {
     const newId = idx + 1;
-    keyToNewId.set(rk, newId);
     const recsForRound = [];
     let latestRecTime = null;
     let latestRecTs = 0;
@@ -323,20 +293,12 @@ function mergeStates(rawServer, rawIncoming, nowMs) {
       if (rec.round_key === rk) {
         recsForRound.push(rec);
         const rts = parseTs(rec.time);
-        if (rts > latestRecTs) {
-          latestRecTs = rts;
-          latestRecTime = rec.time;
-        }
+        if (rts > latestRecTs) { latestRecTs = rts; latestRecTime = rec.time; }
       }
     }
     recsForRound.sort((x, y) => x.day - y.day);
     for (const rec of recsForRound) {
-      readingPlanRecords.push({
-        _id: readingPlanRecords.length + 1,
-        day: rec.day,
-        time: rec.time,
-        round_id: newId,
-      });
+      readingPlanRecords.push({ _id: readingPlanRecords.length + 1, day: rec.day, time: rec.time, round_id: newId });
     }
     const count = recsForRound.length;
     readingPlanRounds.push({
@@ -351,7 +313,6 @@ function mergeStates(rawServer, rawIncoming, nowMs) {
     });
   });
 
-  // 6. History (dedup by book_index|chapter, keep latest 100)
   const histMap = new Map();
   for (const h of [...a.history, ...b.history]) {
     if (!h || typeof h !== 'object') continue;
@@ -399,8 +360,164 @@ async function ensureSchema(db) {
     .run();
 }
 
+function parseRangeHeader(rangeHeader, totalSize) {
+  if (!rangeHeader || !rangeHeader.startsWith('bytes=')) return null;
+  const spec = rangeHeader.slice(6).split(',')[0].trim();
+  const [startStr, endStr] = spec.split('-');
+  if (startStr === '' && endStr !== '') {
+    const suffix = Number(endStr);
+    if (!Number.isFinite(suffix) || suffix <= 0) return null;
+    const offset = Math.max(0, totalSize - suffix);
+    return { offset, length: totalSize - offset, end: totalSize - 1 };
+  }
+  const start = Number(startStr);
+  const end = endStr === '' ? totalSize - 1 : Math.min(totalSize - 1, Number(endStr));
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= totalSize) {
+    return null;
+  }
+  return { offset: start, length: end - start + 1, end };
+}
+
+async function handleApkWarm(env, tag, filename) {
+  if (!TAG_RE.test(tag) || !FILE_RE.test(filename)) {
+    return jsonResponse({ ok: false, error: 'Invalid tag or filename' }, 400);
+  }
+  const key = `apk/${tag}/${filename}`;
+  const existing = await env.RELEASES_R2.head(key);
+  if (existing && existing.size > 1000000) {
+    return jsonResponse({ ok: true, cached: true, key, size: existing.size });
+  }
+  const upstreamUrl = `${GITHUB_RELEASE_BASE}/${tag}/${filename}`;
+  const upstream = await fetch(upstreamUrl, { redirect: 'follow' });
+  if (!upstream.ok || !upstream.body) {
+    return jsonResponse({ ok: false, error: `Upstream HTTP ${upstream.status}` }, 502);
+  }
+  const len = Number(upstream.headers.get('content-length') || 0);
+  if (len <= 0) {
+    return jsonResponse({ ok: false, error: 'Upstream missing content-length' }, 502);
+  }
+  const fixed = new FixedLengthStream(len);
+  const pipePromise = upstream.body.pipeTo(fixed.writable);
+  await Promise.all([
+    pipePromise,
+    env.RELEASES_R2.put(key, fixed.readable, {
+      httpMetadata: {
+        contentType: 'application/vnd.android.package-archive',
+        contentDisposition: `attachment; filename="webible-${tag}.apk"`,
+        cacheControl: 'public, max-age=31536000, immutable',
+      },
+      customMetadata: { tag, filename },
+    }),
+  ]);
+  console.log(JSON.stringify({ event: 'apk_warmed', key, size: len }));
+  return jsonResponse({ ok: true, cached: false, warmed: true, key, size: len });
+}
+
+async function handleApkDownload(request, env, ctx, tag, filename) {
+  if (!TAG_RE.test(tag) || !FILE_RE.test(filename)) {
+    return jsonResponse({ ok: false, error: 'Invalid APK path' }, 400);
+  }
+  const key = `apk/${tag}/${filename}`;
+  const downloadName = filename === 'webible-latest.apk' ? `webible-${tag}.apk` : filename;
+  const method = request.method.toUpperCase();
+
+  // 1. Check R2 APAC cache first (supports HEAD + Range resume!)
+  const head = await env.RELEASES_R2.head(key);
+  if (head && head.size > 1000000) {
+    const baseHeaders = {
+      'Content-Type': 'application/vnd.android.package-archive',
+      'Content-Disposition': `attachment; filename="${downloadName}"`,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'ETag': head.httpEtag,
+      'X-Apk-Cache': 'R2-HIT',
+      'Access-Control-Allow-Origin': '*',
+    };
+
+    if (method === 'HEAD') {
+      return new Response(null, { status: 200, headers: { ...baseHeaders, 'Content-Length': String(head.size) } });
+    }
+
+    const rangeHeader = request.headers.get('range');
+    const parsedRange = parseRangeHeader(rangeHeader, head.size);
+    if (rangeHeader && !parsedRange) {
+      return new Response(null, {
+        status: 416,
+        headers: { 'Content-Range': `bytes */${head.size}`, 'Access-Control-Allow-Origin': '*' },
+      });
+    }
+
+    if (parsedRange) {
+      const obj = await env.RELEASES_R2.get(key, {
+        range: { offset: parsedRange.offset, length: parsedRange.length },
+      });
+      if (!obj) return jsonResponse({ ok: false, error: 'R2 read failed' }, 500);
+      return new Response(obj.body, {
+        status: 206,
+        headers: {
+          ...baseHeaders,
+          'Content-Length': String(parsedRange.length),
+          'Content-Range': `bytes ${parsedRange.offset}-${parsedRange.end}/${head.size}`,
+        },
+      });
+    }
+
+    const obj = await env.RELEASES_R2.get(key);
+    if (!obj) return jsonResponse({ ok: false, error: 'R2 read failed' }, 500);
+    return new Response(obj.body, {
+      status: 200,
+      headers: { ...baseHeaders, 'Content-Length': String(head.size) },
+    });
+  }
+
+  // 2. Cache miss: stream from GitHub Release immediately AND tee into R2 in background
+  const upstreamUrl = `${GITHUB_RELEASE_BASE}/${tag}/${filename}`;
+  const upstream = await fetch(upstreamUrl, { redirect: 'follow' });
+  if (!upstream.ok || !upstream.body) {
+    return jsonResponse({ ok: false, error: `GitHub Release fetch failed (HTTP ${upstream.status})` }, 502);
+  }
+  const len = Number(upstream.headers.get('content-length') || 0);
+  const missHeaders = {
+    'Content-Type': 'application/vnd.android.package-archive',
+    'Content-Disposition': `attachment; filename="${downloadName}"`,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Apk-Cache': 'R2-MISS-BACKFILL',
+    'Access-Control-Allow-Origin': '*',
+    ...(len > 0 ? { 'Content-Length': String(len) } : {}),
+  };
+
+  if (method === 'HEAD') {
+    await upstream.body.cancel();
+    return new Response(null, { status: 200, headers: missHeaders });
+  }
+
+  if (len > 1000000 && env.RELEASES_R2) {
+    const [clientStream, r2Stream] = upstream.body.tee();
+    const fixed = new FixedLengthStream(len);
+    ctx.waitUntil(
+      Promise.all([
+        r2Stream.pipeTo(fixed.writable),
+        env.RELEASES_R2.put(key, fixed.readable, {
+          httpMetadata: {
+            contentType: 'application/vnd.android.package-archive',
+            contentDisposition: `attachment; filename="${downloadName}"`,
+            cacheControl: 'public, max-age=31536000, immutable',
+          },
+          customMetadata: { tag, filename },
+        }),
+      ]).catch((err) => {
+        console.error(JSON.stringify({ event: 'r2_backfill_error', key, error: String(err) }));
+      })
+    );
+    return new Response(clientStream, { status: 200, headers: missHeaders });
+  }
+
+  return new Response(upstream.body, { status: 200, headers: missHeaders });
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
 
@@ -408,9 +525,20 @@ export default {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
-    const profileId = (url.searchParams.get('profile') || 'default').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'default';
-
     try {
+      // Fast APAC R2-backed APK download mirror
+      const warmMatch = url.pathname.match(/^\/apk\/warm\/([^/]+)\/([^/]+)$/);
+      if (warmMatch && (method === 'POST' || method === 'PUT')) {
+        return handleApkWarm(env, decodeURIComponent(warmMatch[1]), decodeURIComponent(warmMatch[2]));
+      }
+      const apkMatch = url.pathname.match(/^\/apk\/([^/]+)\/([^/]+)$/);
+      if (apkMatch && (method === 'GET' || method === 'HEAD')) {
+        return handleApkDownload(request, env, ctx, decodeURIComponent(apkMatch[1]), decodeURIComponent(apkMatch[2]));
+      }
+
+      const profileId =
+        (url.searchParams.get('profile') || 'default').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'default';
+
       await ensureSchema(env.DB);
 
       if (url.pathname === '/' || url.pathname === '/health') {
@@ -420,6 +548,7 @@ export default {
           service: 'webible-sync',
           profile: profileId,
           updatedAt: row ? row.updated_at : 0,
+          apkMirror: Boolean(env.RELEASES_R2),
         });
       }
 
@@ -482,7 +611,7 @@ export default {
     } catch (err) {
       console.error(
         JSON.stringify({
-          event: 'sync_error',
+          event: 'worker_error',
           path: url.pathname,
           error: err instanceof Error ? err.message : String(err),
         })

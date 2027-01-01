@@ -25,7 +25,6 @@ import { ToastBanner } from '../components/ToastBanner';
 import { UpdateModal } from '../components/UpdateModal';
 import { VerseActionSheet } from '../components/VerseActionSheet';
 import { VerseRow } from '../components/VerseRow';
-import { VersionCompareSheet } from '../components/VersionCompareSheet';
 import { THEMES } from '../constants/themes';
 import { VERSION_META_MAP } from '../constants/versions';
 import { getChapterBundle, getLexiconEntry, userDbDriver } from '../db/bibleRepo';
@@ -70,8 +69,6 @@ export function ReaderScreen({ navigation }: Props) {
   const clearTargetSection = useAppStore((s) => s.clearTargetSection);
   const updateAppearance = useAppStore((s) => s.updateAppearance);
   const setTheme = useAppStore((s) => s.setTheme);
-  const selectSingleVersion = useAppStore((s) => s.selectSingleVersion);
-  const toggleVersion = useAppStore((s) => s.toggleVersion);
   const resetCompareMode = useAppStore((s) => s.resetCompareMode);
   const bumpUserDataRev = useAppStore((s) => s.bumpUserDataRev);
   const setSpeechState = useAppStore((s) => s.setSpeechState);
@@ -90,7 +87,6 @@ export function ReaderScreen({ navigation }: Props) {
   // Modals & sheets
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const [compareOpen, setCompareOpen] = useState(false);
   const [playerOpen, setPlayerOpen] = useState(false);
   const [speakTrigger, setSpeakTrigger] = useState<{ section: number; nonce: number } | null>(null);
   const [studySheet, setStudySheet] = useState<StudySheetContent | null>(null);
@@ -609,15 +605,7 @@ export function ReaderScreen({ navigation }: Props) {
               },
             ]}
           >
-            <TouchableOpacity
-              onPress={() => setDrawerOpen(true)}
-              style={styles.topTextBtn}
-              accessibilityLabel="打开书卷目录"
-            >
-              <Text maxFontSizeMultiplier={1.18} numberOfLines={1} style={[styles.topActionText, { color: theme.text }]}>
-                目录
-              </Text>
-            </TouchableOpacity>
+            <View style={styles.topSpacer} />
 
             <View style={styles.topCenterNav}>
               <TouchableOpacity
@@ -800,9 +788,9 @@ export function ReaderScreen({ navigation }: Props) {
                 },
               ]}
             >
-              <TouchableOpacity onPress={() => navigation.navigate('ReadingPlan')} style={styles.textNavBtn}>
+              <TouchableOpacity onPress={() => setDrawerOpen(true)} style={styles.textNavBtn}>
                 <Text maxFontSizeMultiplier={1.18} numberOfLines={1} style={[styles.textNavLabel, { color: theme.text }]}>
-                  计划
+                  目录
                 </Text>
               </TouchableOpacity>
 
@@ -839,23 +827,6 @@ export function ReaderScreen({ navigation }: Props) {
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity onPress={() => setCompareOpen(true)} style={styles.textNavBtn}>
-                <Text
-                  maxFontSizeMultiplier={1.18}
-                  numberOfLines={1}
-                  style={[
-                    styles.textNavLabel,
-                    {
-                      color: isCompareActive ? theme.accent : theme.text,
-                      fontWeight: isCompareActive ? '800' : '600',
-                    },
-                  ]}
-                >
-                  译本
-                </Text>
-                {isCompareActive && <View style={[styles.activeUnderline, { backgroundColor: theme.accent }]} />}
-              </TouchableOpacity>
-
               <TouchableOpacity onPress={() => navigation.navigate('More')} style={styles.textNavBtn}>
                 <Text maxFontSizeMultiplier={1.18} numberOfLines={1} style={[styles.textNavLabel, { color: theme.text }]}>
                   更多
@@ -886,18 +857,6 @@ export function ReaderScreen({ navigation }: Props) {
         theme={theme}
         onUpdate={updateAppearance}
         onSelectTheme={setTheme}
-      />
-
-      <VersionCompareSheet
-        visible={compareOpen}
-        onClose={() => setCompareOpen(false)}
-        enabledVersions={appearance.enabledVersions}
-        showOriginalDictCompare={appearance.showOriginalDictCompare}
-        theme={theme}
-        onSelectSingleVersion={selectSingleVersion}
-        onToggleVersion={toggleVersion}
-        onToggleOriginalDict={(v) => updateAppearance({ showOriginalDictCompare: v })}
-        onNotify={setToast}
       />
 
       <VerseActionSheet
@@ -1017,6 +976,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  topSpacer: {
+    width: 46,
+    flexShrink: 0,
   },
   topTextBtn: {
     paddingHorizontal: 6,

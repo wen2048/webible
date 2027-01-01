@@ -102,6 +102,13 @@ jobs:
             --title "微圣经 WeBible v${VER} (Code ${VCODE})" \
             --notes "$NOTES"
 
+      - name: Warm Cloudflare R2 APAC APK Mirror
+        run: |
+          VER="${{ steps.meta.outputs.version }}"
+          TAG="v${VER}-build-${{ github.run_number }}"
+          echo "Warming Cloudflare R2 APAC mirror for ${TAG}..."
+          curl -fsS --max-time 90 -X POST "https://webible-sync.lovegoodapp.com/apk/warm/${TAG}/webible-latest.apk" || true
+
       - name: Refresh GitHub Pages version.json
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

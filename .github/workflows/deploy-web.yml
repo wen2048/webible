@@ -73,10 +73,17 @@ jobs:
               manifest["publishedAt"] = rel.get("publishedAt") or ""
               manifest["releasePageUrl"] = rel.get("url") or manifest["releasePageUrl"]
               assets = rel.get("assets") or []
+              tag_name = rel.get("tagName") or ""
               apk = next((a for a in assets if (a.get("name") or "") == "webible-latest.apk"), None) or \
                     next((a for a in assets if (a.get("name") or "").endswith(".apk")), None)
               if apk:
-                  manifest["downloadUrl"] = apk.get("url") or manifest["downloadUrl"]
+                  apk_name = apk.get("name") or "webible-latest.apk"
+                  manifest["githubDownloadUrl"] = apk.get("url") or manifest["downloadUrl"]
+                  # Serve through Cloudflare R2 APAC direct CDN (much faster than GitHub Releases in mainland China)
+                  if tag_name:
+                      manifest["downloadUrl"] = f"https://webible-dl.lovegoodapp.com/apk/{tag_name}/{apk_name}"
+                  else:
+                      manifest["downloadUrl"] = manifest["githubDownloadUrl"]
                   manifest["sizeBytes"] = apk.get("size") or manifest["sizeBytes"]
           except Exception as e:
               print("No release found yet, using app.json defaults:", e)

@@ -6,8 +6,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ToastBanner } from '../components/ToastBanner';
 import { UpdateModal } from '../components/UpdateModal';
+import { VersionCompareSheet } from '../components/VersionCompareSheet';
 import { APP_VERSION, WEB_APP_URL } from '../constants/appVersion';
 import { THEMES } from '../constants/themes';
+import { VERSION_META_MAP } from '../constants/versions';
 import { RootStackParamList } from '../navigation/types';
 import { runCloudSync } from '../services/cloudSync';
 import { checkForAppUpdate, RemoteUpdateInfo } from '../services/updater';
@@ -26,12 +28,20 @@ export function MoreScreen({ navigation }: Props) {
   const appearance = useAppStore((s) => s.appearance);
   const lastSyncAt = useAppStore((s) => s.lastSyncAt);
   const syncStatus = useAppStore((s) => s.syncStatus);
+  const selectSingleVersion = useAppStore((s) => s.selectSingleVersion);
+  const toggleVersion = useAppStore((s) => s.toggleVersion);
+  const updateAppearance = useAppStore((s) => s.updateAppearance);
   const theme = THEMES[appearance.theme];
   const [toast, setToast] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<RemoteUpdateInfo | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   const curBook = books.find((b) => b.id === bookIndex);
+  const versionSummary = [
+    ...appearance.enabledVersions.map((v) => VERSION_META_MAP[v].shortName),
+    ...(appearance.showOriginalDictCompare ? ['原文编号'] : []),
+  ].join(' + ');
 
   const formatSyncTime = (ts: number | null): string => {
     if (!ts) return '尚未同步，点击立即同步';
@@ -110,6 +120,20 @@ export function MoreScreen({ navigation }: Props) {
   };
 
   const studyItems: MenuRow[] = [
+    {
+      icon: 'calendar-outline',
+      iconColor: '#D75850',
+      title: '读经计划',
+      subtitle: '每日读经打卡、旧约/新约精读与泛读计划',
+      onPress: () => navigation.navigate('ReadingPlan'),
+    },
+    {
+      icon: 'book-outline',
+      iconColor: '#FF6100',
+      title: '圣经译本与对照',
+      subtitle: `当前：${versionSummary}（支持 5 大译本切换与多译本同屏对照）`,
+      onPress: () => setCompareOpen(true),
+    },
     {
       icon: 'create-outline',
       iconColor: '#206AC8',
@@ -212,8 +236,8 @@ export function MoreScreen({ navigation }: Props) {
               <Ionicons name={item.icon} size={20} color={item.iconColor} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.rowTitle, { color: theme.text }]}>{item.title}</Text>
-              <Text style={[styles.rowSub, { color: theme.textSecondary }]} numberOfLines={2}>
+              <Text maxFontSizeMultiplier={1.2} style={[styles.rowTitle, { color: theme.text }]}>{item.title}</Text>
+              <Text maxFontSizeMultiplier={1.2} style={[styles.rowSub, { color: theme.textSecondary }]} numberOfLines={2}>
                 {item.subtitle}
               </Text>
             </View>
@@ -257,6 +281,18 @@ export function MoreScreen({ navigation }: Props) {
         {renderGroup('研读工具', studyItems)}
         {renderGroup('数据与关于', systemItems)}
       </ScrollView>
+
+      <VersionCompareSheet
+        visible={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        enabledVersions={appearance.enabledVersions}
+        showOriginalDictCompare={appearance.showOriginalDictCompare}
+        theme={theme}
+        onSelectSingleVersion={selectSingleVersion}
+        onToggleVersion={toggleVersion}
+        onToggleOriginalDict={(v) => updateAppearance({ showOriginalDictCompare: v })}
+        onNotify={setToast}
+      />
 
       <UpdateModal
         visible={!!updateInfo}

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  APK_CDN_BASE,
   APP_VERSION,
   APP_VERSION_CODE,
   GITHUB_RELEASES_API_URL,
@@ -73,12 +74,14 @@ async function fetchFromGitHubRelease(): Promise<RemoteUpdateInfo | null> {
     if (!verMatch) return null;
     const version = verMatch[1];
     const buildMatch = tag.match(/build-(\d+)/i);
-    const apkAsset = (rel.assets ?? []).find((a) => (a.name ?? '').endsWith('.apk'));
+    const apkAsset = (rel.assets ?? []).find((a) => (a.name ?? '') === 'webible-latest.apk') ??
+      (rel.assets ?? []).find((a) => (a.name ?? '').endsWith('.apk'));
     if (!apkAsset?.browser_download_url) return null;
+    const fastUrl = tag && apkAsset.name ? `${APK_CDN_BASE}/${tag}/${apkAsset.name}` : apkAsset.browser_download_url;
     return {
       version,
       versionCode: buildMatch ? parseInt(buildMatch[1], 10) : 0,
-      downloadUrl: apkAsset.browser_download_url,
+      downloadUrl: fastUrl,
       releasePageUrl: rel.html_url || GITHUB_RELEASES_PAGE_URL,
       notes: rel.body || '包含体验优化与问题修复',
       publishedAt: rel.published_at || '',

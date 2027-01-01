@@ -1,5 +1,5 @@
 /* Old-Safari-safe Service Worker (no optional chaining / ES2020 syntax) */
-var CACHE_NAME = 'webible-ipad-shell-v2';
+var CACHE_NAME = 'webible-ipad-shell-v3';
 var SHELL_ASSETS = [
   './',
   './index.html',

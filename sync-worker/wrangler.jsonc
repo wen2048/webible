@@ -31,5 +31,11 @@
       "database_name": "webible-sync-db",
       "database_id": "33757fd0-c9e5-4017-bec1-63ba4ec3111a"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "RELEASES_R2",
+      "bucket_name": "webible-releases"
+    }
   ]
 }

@@ -627,7 +627,8 @@
     } else {
       banner.classList.add('hidden');
     }
-    $('nav-versions').classList.toggle('active', vers.length > 1);
+    var navVer = $('nav-versions');
+    if (navVer) navVer.classList.toggle('active', vers.length > 1);
   }
 
   // ===== Scripture Reference Parser (for Footnote Jump Chips) =====
@@ -1406,7 +1407,7 @@
           if (!window.caches) { showToast('当前浏览器不支持图表离线缓存'); return; }
           downloading = true;
           render('正在缓存 9 张高清图表…', 20);
-          caches.open('webible-ipad-shell-v2').then(function (cache) {
+          caches.open('webible-ipad-shell-v3').then(function (cache) {
             return cache.addAll(MAPS.map(function (m) { return m.file; }));
           }).then(function () {
             downloading = false;
@@ -1977,23 +1978,31 @@
 
   function openMoreSheet() {
     var b = state.booksById[state.bookIndex];
+    var verNames = state.settings.enabledVersions.map(function (id) {
+      for (var vi = 0; vi < VERSIONS.length; vi++) if (VERSIONS[vi].id === id) return VERSIONS[vi].shortName;
+      return id;
+    }).join(' + ');
     var div = document.createElement('div');
     div.innerHTML =
       '<div class="card-list">' +
+        '<button class="card-row" data-mact="plan" type="button"><div><div class="card-row-title">读经计划</div><div class="card-row-sub">每日读经打卡、旧约/新约精读与泛读计划</div></div><span>›</span></button>' +
+        '<button class="card-row" data-mact="versions" type="button"><div><div class="card-row-title">圣经译本与对照</div><div class="card-row-sub">当前：' + escHtml(verNames) + '（支持 5 大译本切换与对照）</div></div><span>›</span></button>' +
+        '<button class="card-row" data-mact="offline" type="button"><div><div class="card-row-title">Safari 离线缓存管理</div><div class="card-row-sub">已缓存 ' + getCachedBookCount() + ' / 66 卷，支持一键全本离线</div></div><span>›</span></button>' +
         '<button class="card-row" data-mact="sync" type="button"><div><div class="card-row-title" style="color:var(--accent)">云端自动同步（立即同步）</div><div class="card-row-sub">与手机 App 自动互通阅读进度、读经打卡与笔记 · 上次同步：' + escHtml(formatSyncTimeLabel(state.syncMeta.lastSyncAt)) + '</div></div><span>↻</span></button>' +
         '<button class="card-row" data-mact="notes" type="button"><div><div class="card-row-title">灵修笔记</div><div class="card-row-sub">管理全部经文笔记（共 ' + state.userData.notes.length + ' 条）</div></div><span>›</span></button>' +
         '<button class="card-row" data-mact="maps" type="button"><div><div class="card-row-title">圣经图表（9张）</div><div class="card-row-sub">地图、保罗行程、神新约的经纶与七十个七</div></div><span>›</span></button>' +
         '<button class="card-row" data-mact="intro" type="button"><div><div class="card-row-title">查看本卷书介（' + escHtml(b ? b.name : '') + '）</div><div class="card-row-sub">著者、著时、主题与书卷背景</div></div><span>›</span></button>' +
-        '<button class="card-row" data-mact="offline" type="button"><div><div class="card-row-title">Safari 离线缓存管理</div><div class="card-row-sub">已缓存 ' + getCachedBookCount() + ' / 66 卷，支持一键全本离线</div></div><span>›</span></button>' +
         '<button class="card-row" data-mact="backup" type="button"><div><div class="card-row-title">数据备份与迁移</div><div class="card-row-sub">与 Android / iOS 客户端 JSON 互通</div></div><span>›</span></button>' +
-        '<a class="card-row" href="https://github.com/wen2048/webible/releases/latest/download/webible-latest.apk" target="_blank" rel="noopener" style="text-decoration:none">' +
-          '<div><div class="card-row-title" style="color:var(--accent)">下载 Android 最新版 APK</div><div class="card-row-sub">手机端独立离线版，支持应用内自动检查更新</div></div><span>↗</span></a>' +
+        '<button class="card-row" data-mact="download-apk" type="button"><div><div class="card-row-title" style="color:var(--accent)">高速下载 Android 最新版 APK</div><div class="card-row-sub">Cloudflare 亚太加速通道，手机端独立离线版</div></div><span>↗</span></button>' +
       '</div>';
     div.onclick = function (e) {
       var btn = e.target.closest('button[data-mact]');
       if (!btn) return;
       var act = btn.dataset.mact;
-      if (act === 'sync') {
+      if (act === 'plan') openPlanSheet();
+      else if (act === 'versions') openVersionsSheet();
+      else if (act === 'offline') openOfflineSheet();
+      else if (act === 'sync') {
         showToast('正在同步阅读进度…');
         runCloudSync('manual', 0, function (res) {
           if (!res || !res.ok) {
@@ -2014,15 +2023,21 @@
       else if (act === 'notes') openNotesListSheet();
       else if (act === 'maps') openMapsSheet();
       else if (act === 'intro') openBookIntroSheet();
-      else if (act === 'offline') openOfflineSheet();
       else if (act === 'backup') openBackupSheet();
+      else if (act === 'download-apk') {
+        fetch('./version.json?t=' + Date.now()).then(function (r) { return r.json(); }).then(function (v) {
+          window.open((v && v.downloadUrl) || 'https://github.com/wen2048/webible/releases/latest', '_blank');
+        }).catch(function () {
+          window.open('https://github.com/wen2048/webible/releases/latest', '_blank');
+        });
+      }
     };
     openModal({ title: '更多与研读工具', subtitle: '微圣经 · 旧款 iPad Safari 离线网页版', content: div });
   }
 
   // ===== Event Wiring & Boot =====
   function bindEvents() {
-    $('btn-drawer').onclick = openBookDrawer;
+    $('nav-drawer').onclick = openBookDrawer;
     $('btn-title').onclick = openBookDrawer;
     $('btn-prev-top').onclick = goPrevChapter;
     $('btn-next-top').onclick = goNextChapter;
@@ -2036,7 +2051,6 @@
       renderChapter();
     };
 
-    $('nav-plan').onclick = openPlanSheet;
     $('nav-tts').onclick = function () {
       if (!state.tts.open && !state.tts.speaking) {
         state.tts.open = true;
@@ -2047,8 +2061,6 @@
       }
     };
     $('nav-appearance').onclick = openAppearanceSheet;
-    $('nav-versions').onclick = openVersionsSheet;
-    $('nav-offline').onclick = openOfflineSheet;
     $('nav-more').onclick = openMoreSheet;
 
     $('btn-tts-play').onclick = function () {
