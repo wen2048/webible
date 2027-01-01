@@ -181,7 +181,7 @@ export function AudioPlayerBar({
           <Ionicons name="pause" size={14} color="#FFFFFF" />
         </TouchableOpacity>
         <TouchableOpacity onPress={onRevealChrome} style={styles.pillTextBtn}>
-          <Text style={[styles.pillText, { color: theme.text }]} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={1.15} style={[styles.pillText, { color: theme.text }]} numberOfLines={1}>
             朗读 第{speakingSection ?? 1}节
           </Text>
         </TouchableOpacity>
@@ -202,7 +202,7 @@ export function AudioPlayerBar({
       ]}
     >
       <TouchableOpacity onPress={toggleRepeat} style={styles.compactBtn}>
-        <Text style={[styles.compactLabel, { color: repeatMode === 'single' ? theme.accent : theme.textSecondary }]}>
+        <Text maxFontSizeMultiplier={1.15} style={[styles.compactLabel, { color: repeatMode === 'single' ? theme.accent : theme.textSecondary }]}>
           {repeatMode === 'single' ? '循环' : '顺序'}
         </Text>
       </TouchableOpacity>
@@ -232,10 +232,10 @@ export function AudioPlayerBar({
       </TouchableOpacity>
 
       <TouchableOpacity onPress={cycleRate} style={[styles.ratePill, { backgroundColor: theme.accentSoft }]}>
-        <Text style={[styles.rateText, { color: theme.accent }]}>{speechRate.toFixed(1)}x</Text>
+        <Text maxFontSizeMultiplier={1.15} style={[styles.rateText, { color: theme.accent }]}>{speechRate.toFixed(1)}x</Text>
       </TouchableOpacity>
 
-      <Text style={[styles.secHint, { color: theme.textSecondary }]} numberOfLines={1}>
+      <Text maxFontSizeMultiplier={1.15} style={[styles.secHint, { color: theme.textSecondary }]} numberOfLines={1}>
         {speakingSection ? `第${speakingSection}节` : '就绪'}
       </Text>
 

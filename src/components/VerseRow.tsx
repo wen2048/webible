@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { EMPHASIS_MAP, ThemePalette } from '../constants/themes';
 import { VERSION_META_MAP } from '../constants/versions';
@@ -95,13 +95,16 @@ export const VerseRow = React.memo(function VerseRow({
     return parseStrongVerse(strongCuvText);
   }, [appearance.showOriginalDictCompare, strongCuvText]);
 
+  const { fontScale } = useWindowDimensions();
+  const effectiveScale = Math.min(Math.max(fontScale || 1, 1), 1.25);
+
   const fontSize = appearance.fontSize;
   const lineHeight = Math.round(fontSize * 1.72);
   const fontWeight = appearance.boldText ? '600' : '400';
 
-  // Dynamic gutter scales cleanly with elder large fonts (24..34pt) so verse numbers never collide with text
-  const verseNumSize = Math.max(13, Math.min(22, Math.round(fontSize * 0.68)));
-  const gutterWidth = Math.max(38, Math.round(verseNumSize * 2.35));
+  // Dynamic gutter scales cleanly with BOTH in-app font size AND Android/iOS system fontScale
+  const verseNumSize = Math.max(13, Math.min(20, Math.round(fontSize * 0.65)));
+  const gutterWidth = Math.max(42, Math.round(verseNumSize * effectiveScale * 2.4));
 
   const sectionLabel =
     verse.flag === 1 ? `${verse.section}上` : verse.flag === 2 ? `${verse.section}下` : `${verse.section}`;
@@ -126,6 +129,7 @@ export const VerseRow = React.memo(function VerseRow({
             return (
               <Text
                 key={o.id}
+                maxFontSizeMultiplier={1.25}
                 style={[
                   styles.outlineText,
                   {
@@ -177,6 +181,8 @@ export const VerseRow = React.memo(function VerseRow({
           ) : (
             <View style={styles.numStack}>
               <Text
+                maxFontSizeMultiplier={1.25}
+                numberOfLines={1}
                 style={[
                   styles.verseNum,
                   {
@@ -216,7 +222,10 @@ export const VerseRow = React.memo(function VerseRow({
                   ))}
                 </View>
               ) : (
-                <Text style={[styles.verseText, { color: theme.text, fontSize, lineHeight, fontWeight }]}>
+                <Text
+                  maxFontSizeMultiplier={1.25}
+                  style={[styles.verseText, { color: theme.text, fontSize, lineHeight, fontWeight }]}
+                >
                   {segments.map((seg, idx) => {
                     if (seg.kind === 'text') {
                       const brush = seg.emphasis ? EMPHASIS_MAP[seg.emphasis] : undefined;
@@ -295,6 +304,7 @@ export const VerseRow = React.memo(function VerseRow({
                     <Text style={[styles.verTag, { color: theme.textSecondary }]}>{meta.shortName}</Text>
                   )}
                   <Text
+                    maxFontSizeMultiplier={1.25}
                     style={[
                       styles.verseText,
                       {

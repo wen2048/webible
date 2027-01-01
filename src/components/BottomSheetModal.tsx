@@ -71,12 +71,16 @@ export function BottomSheetModal({
             <View style={[styles.header, { borderBottomColor: theme.divider }]}>
               <View style={styles.titleBlock}>
                 {title ? (
-                  <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
+                  <Text maxFontSizeMultiplier={1.2} style={[styles.title, { color: theme.text }]} numberOfLines={1}>
                     {title}
                   </Text>
                 ) : null}
                 {subtitle ? (
-                  <Text style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={1}>
+                  <Text
+                    maxFontSizeMultiplier={1.15}
+                    style={[styles.subtitle, { color: theme.textSecondary }]}
+                    numberOfLines={1}
+                  >
                     {subtitle}
                   </Text>
                 ) : null}

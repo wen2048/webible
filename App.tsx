@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, TextInput, View } from 'react-native';
+
+// Belt-and-suspenders cap for Android/iOS extreme system font scales (1.6x-2.0x elder mode)
+// so secondary labels, dialogs, and inputs never clip while still scaling comfortably up to 1.25x.
+const TextAny = Text as unknown as { defaultProps?: Record<string, unknown> };
+TextAny.defaultProps = { ...(TextAny.defaultProps ?? {}), maxFontSizeMultiplier: 1.25 };
+const TextInputAny = TextInput as unknown as { defaultProps?: Record<string, unknown> };
+TextInputAny.defaultProps = { ...(TextInputAny.defaultProps ?? {}), maxFontSizeMultiplier: 1.25 };
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Font from 'expo-font';
 import { StatusBar } from 'expo-status-bar';

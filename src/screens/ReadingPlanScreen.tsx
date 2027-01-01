@@ -283,6 +283,8 @@ export function ReadingPlanScreen({ navigation }: Props) {
                     ]}
                   >
                     <Text
+                      maxFontSizeMultiplier={1.15}
+                      numberOfLines={1}
                       style={[
                         styles.dayNum,
                         { color: colorKey ? '#FFFFFF' : isToday ? theme.accent : theme.text },
@@ -568,13 +570,15 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   dayCell: {
-    width: 46,
-    height: 40,
+    width: '18%',
+    minHeight: 44,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dayNum: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  dayNum: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'], includeFontPadding: false },
   roundSection: { gap: 8 },
   sectionHeader: { fontSize: 13, fontWeight: '700' },
   roundCard: {

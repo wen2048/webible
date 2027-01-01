@@ -60,7 +60,7 @@ export function AppearanceSheet({
           }
           style={[styles.presetBtn, isPureMode && { backgroundColor: theme.segmentActiveBg }]}
         >
-          <Text style={[styles.presetText, { color: isPureMode ? theme.accent : theme.textSecondary }]}>
+          <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[styles.presetText, { color: isPureMode ? theme.accent : theme.textSecondary }]}>
             清爽阅读（无小数字）
           </Text>
         </TouchableOpacity>
@@ -74,29 +74,29 @@ export function AppearanceSheet({
           }
           style={[styles.presetBtn, !isPureMode && { backgroundColor: theme.segmentActiveBg }]}
         >
-          <Text style={[styles.presetText, { color: !isPureMode ? theme.accent : theme.textSecondary }]}>
-            研读模式（显示注解标号）
+          <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[styles.presetText, { color: !isPureMode ? theme.accent : theme.textSecondary }]}>
+            研读模式（显示注解）
           </Text>
         </TouchableOpacity>
       </View>
 
       {/* Font size & elder presets */}
-      <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>字号与字重（支持特大字号）</Text>
+      <Text maxFontSizeMultiplier={1.2} style={[styles.sectionLabel, { color: theme.textSecondary }]}>字号与字重（支持特大字号）</Text>
       <View style={styles.fontRow}>
         <TouchableOpacity
           onPress={() => stepFont(-2)}
           style={[styles.fontBtn, { backgroundColor: theme.surfaceElevated, borderColor: theme.cardBorder }]}
         >
-          <Text style={[styles.fontBtnSmall, { color: theme.text }]}>A-</Text>
+          <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[styles.fontBtnSmall, { color: theme.text }]}>A-</Text>
         </TouchableOpacity>
         <View style={[styles.fontIndicator, { backgroundColor: theme.surfaceElevated }]}>
-          <Text style={[styles.fontSizeValue, { color: theme.text }]}>{appearance.fontSize} pt</Text>
+          <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[styles.fontSizeValue, { color: theme.text }]}>{appearance.fontSize} pt</Text>
         </View>
         <TouchableOpacity
           onPress={() => stepFont(2)}
           style={[styles.fontBtn, { backgroundColor: theme.surfaceElevated, borderColor: theme.cardBorder }]}
         >
-          <Text style={[styles.fontBtnLarge, { color: theme.text }]}>A+</Text>
+          <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[styles.fontBtnLarge, { color: theme.text }]}>A+</Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => onUpdate({ boldText: !appearance.boldText })}
@@ -108,7 +108,7 @@ export function AppearanceSheet({
             },
           ]}
         >
-          <Text style={[styles.boldBtnText, { color: appearance.boldText ? theme.accentText : theme.text }]}>
+          <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[styles.boldBtnText, { color: appearance.boldText ? theme.accentText : theme.text }]}>
             加粗
           </Text>
         </TouchableOpacity>
@@ -129,7 +129,7 @@ export function AppearanceSheet({
                 },
               ]}
             >
-              <Text style={[styles.fontPresetText, { color: active ? theme.accent : theme.text }]}>
+              <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[styles.fontPresetText, { color: active ? theme.accent : theme.text }]}>
                 {p.label}
               </Text>
             </TouchableOpacity>
@@ -138,7 +138,7 @@ export function AppearanceSheet({
       </View>
 
       {/* 5 Reading Themes */}
-      <Text style={[styles.sectionLabel, { color: theme.textSecondary, marginTop: 18 }]}>阅读主题</Text>
+      <Text maxFontSizeMultiplier={1.2} style={[styles.sectionLabel, { color: theme.textSecondary, marginTop: 18 }]}>阅读主题</Text>
       <View style={styles.themeRow}>
         {THEME_ORDER.map((tid) => {
           const pal = THEMES[tid];
@@ -157,7 +157,7 @@ export function AppearanceSheet({
               ]}
             >
               {active && <Ionicons name="checkmark-circle" size={14} color={theme.accent} style={styles.themeCheck} />}
-              <Text style={[styles.themeChipText, { color: pal.text }]}>{pal.label}</Text>
+              <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[styles.themeChipText, { color: pal.text }]}>{pal.label}</Text>
             </TouchableOpacity>
           );
         })}
@@ -221,7 +221,8 @@ const styles = StyleSheet.create({
   },
   fontBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 46,
+    paddingVertical: 10,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
@@ -230,14 +231,17 @@ const styles = StyleSheet.create({
   fontBtnSmall: {
     fontSize: 15,
     fontWeight: '600',
+    includeFontPadding: false,
   },
   fontBtnLarge: {
     fontSize: 19,
     fontWeight: '700',
+    includeFontPadding: false,
   },
   fontIndicator: {
-    paddingHorizontal: 14,
-    height: 44,
+    paddingHorizontal: 12,
+    minHeight: 46,
+    paddingVertical: 10,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -246,10 +250,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
   },
   boldBtn: {
-    paddingHorizontal: 16,
-    height: 44,
+    paddingHorizontal: 14,
+    minHeight: 46,
+    paddingVertical: 10,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
@@ -258,6 +264,7 @@ const styles = StyleSheet.create({
   boldBtnText: {
     fontSize: 14,
     fontWeight: '700',
+    includeFontPadding: false,
   },
   fontPresetsRow: {
     flexDirection: 'row',
@@ -266,14 +273,17 @@ const styles = StyleSheet.create({
   },
   fontPresetChip: {
     flex: 1,
-    paddingVertical: 8,
+    minHeight: 40,
+    paddingVertical: 9,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   fontPresetText: {
     fontSize: 13,
     fontWeight: '600',
+    includeFontPadding: false,
   },
   themeRow: {
     flexDirection: 'row',
@@ -281,7 +291,8 @@ const styles = StyleSheet.create({
   },
   themeChip: {
     flex: 1,
-    height: 48,
+    minHeight: 48,
+    paddingVertical: 12,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -295,6 +306,7 @@ const styles = StyleSheet.create({
   themeChipText: {
     fontSize: 13,
     fontWeight: '600',
+    includeFontPadding: false,
   },
   toggleCard: {
     borderRadius: 14,

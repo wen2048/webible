@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   verseRow: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
-  verseNum: { width: 28, fontSize: 12, fontWeight: '600', paddingTop: 5, textAlign: 'right' },
+  verseNum: { minWidth: 38, fontSize: 13, fontWeight: '600', paddingTop: 5, textAlign: 'right', includeFontPadding: false },
   footerWrap: { marginTop: 26, gap: 12 },
   checkBtn: {
     flexDirection: 'row',

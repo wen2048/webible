@@ -156,7 +156,7 @@ export function EmphasisEditorScreen({ route, navigation }: Props) {
                 },
               ]}
             >
-              <Text style={[styles.charText, { color: theme.text }]}>{ch}</Text>
+              <Text maxFontSizeMultiplier={1.2} style={[styles.charText, { color: theme.text }]}>{ch}</Text>
             </TouchableOpacity>
           );
         })}
@@ -283,8 +283,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   charTile: {
-    width: 44,
-    height: 44,
+    minWidth: 48,
+    minHeight: 48,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -292,6 +294,7 @@ const styles = StyleSheet.create({
   charText: {
     fontSize: 20,
     fontWeight: '500',
+    includeFontPadding: false,
   },
   paletteBar: {
     flexDirection: 'row',

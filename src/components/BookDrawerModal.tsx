@@ -93,7 +93,9 @@ export function BookDrawerModal({
       headerRight={
         tab === 'history' && history.length > 0 ? (
           <TouchableOpacity onPress={handleClearHistory} style={[styles.clearBtn, { backgroundColor: theme.accentSoft }]}>
-            <Text style={[styles.clearBtnText, { color: theme.accent }]}>清空</Text>
+            <Text maxFontSizeMultiplier={1.2} style={[styles.clearBtnText, { color: theme.accent }]}>
+              清空
+            </Text>
           </TouchableOpacity>
         ) : undefined
       }
@@ -103,7 +105,7 @@ export function BookDrawerModal({
         {(
           [
             { id: 'books', label: '书卷' },
-            { id: 'bookmarks', label: `收藏 (${bookmarks.length})` },
+            { id: 'bookmarks', label: `收藏(${bookmarks.length})` },
             { id: 'history', label: '历史' },
           ] as { id: DrawerTab; label: string }[]
         ).map((item) => {
@@ -114,7 +116,11 @@ export function BookDrawerModal({
               onPress={() => setTab(item.id)}
               style={[styles.segmentBtn, active && { backgroundColor: theme.segmentActiveBg }]}
             >
-              <Text style={[styles.segmentText, { color: active ? theme.accent : theme.textSecondary }]}>
+              <Text
+                maxFontSizeMultiplier={1.15}
+                numberOfLines={1}
+                style={[styles.segmentText, { color: active ? theme.accent : theme.textSecondary }]}
+              >
                 {item.label}
               </Text>
             </TouchableOpacity>
@@ -149,7 +155,11 @@ export function BookDrawerModal({
                     },
                   ]}
                 >
-                  <Text style={[styles.testamentText, { color: active ? theme.accentText : theme.text }]}>
+                  <Text
+                    maxFontSizeMultiplier={1.15}
+                    numberOfLines={1}
+                    style={[styles.testamentText, { color: active ? theme.accentText : theme.text }]}
+                  >
                     {t.label}
                   </Text>
                 </TouchableOpacity>
@@ -157,76 +167,93 @@ export function BookDrawerModal({
             })}
           </View>
 
-          {/* Split Book List (left) + Chapter Grid (right) */}
+          {/* Strict 46% / 54% split columns wrapped in explicit flex Views so FlatList never steals width */}
           <View style={[styles.splitPane, { borderTopColor: theme.divider }]}>
-            <FlatList
-              data={filteredBooks}
-              keyExtractor={(item) => String(item.id)}
-              style={[styles.bookCol, { borderRightColor: theme.divider }]}
-              showsVerticalScrollIndicator={false}
-              renderItem={({ item }) => {
-                const active = item.id === selectedBook?.id;
-                return (
-                  <TouchableOpacity
-                    onPress={() => setSelectedBookId(item.id)}
-                    style={[
-                      styles.bookItem,
-                      active && { backgroundColor: theme.accentSoft },
-                    ]}
-                  >
-                    <Text
+            <View style={[styles.bookColWrap, { borderRightColor: theme.divider }]}>
+              <FlatList
+                data={filteredBooks}
+                keyExtractor={(item) => String(item.id)}
+                showsVerticalScrollIndicator={false}
+                renderItem={({ item }) => {
+                  const active = item.id === selectedBook?.id;
+                  return (
+                    <TouchableOpacity
+                      onPress={() => setSelectedBookId(item.id)}
                       style={[
-                        styles.bookItemName,
-                        { color: active ? theme.accent : theme.text, fontWeight: active ? '700' : '400' },
+                        styles.bookItem,
+                        active && { backgroundColor: theme.accentSoft },
                       ]}
-                      numberOfLines={1}
                     >
-                      {item.name_zh}
-                    </Text>
-                    <Text style={[styles.bookItemMeta, { color: theme.textMuted }]}>{item.chapter_count}章</Text>
-                  </TouchableOpacity>
-                );
-              }}
-            />
-
-            <ScrollView style={styles.chapCol} contentContainerStyle={styles.chapGrid} showsVerticalScrollIndicator={false}>
-              {selectedBook && (
-                <Text style={[styles.selectedBookBanner, { color: theme.textSecondary }]}>
-                  {selectedBook.name_zh} · {selectedBook.engf}
-                </Text>
-              )}
-              <View style={styles.chapButtonsWrap}>
-                {selectedBook &&
-                  Array.from({ length: selectedBook.chapter_count }, (_, idx) => idx + 1).map((chap) => {
-                    const isCurrent = selectedBook.id === currentBookIndex && chap === currentChapter;
-                    return (
-                      <TouchableOpacity
-                        key={chap}
-                        onPress={() => {
-                          onClose();
-                          onSelectChapter(selectedBook.id, chap);
-                        }}
+                      <Text
+                        maxFontSizeMultiplier={1.2}
                         style={[
-                          styles.chapBtn,
-                          {
-                            backgroundColor: isCurrent ? theme.accent : theme.surfaceElevated,
-                            borderColor: isCurrent ? theme.accent : theme.cardBorder,
-                          },
+                          styles.bookItemName,
+                          { color: active ? theme.accent : theme.text, fontWeight: active ? '700' : '500' },
                         ]}
+                        numberOfLines={1}
+                        ellipsizeMode="tail"
                       >
-                        <Text
+                        {item.name_zh}
+                      </Text>
+                      <Text
+                        maxFontSizeMultiplier={1.1}
+                        numberOfLines={1}
+                        style={[styles.bookItemMeta, { color: theme.textMuted }]}
+                      >
+                        {item.chapter_count}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                }}
+              />
+            </View>
+
+            <View style={styles.chapColWrap}>
+              <ScrollView contentContainerStyle={styles.chapGrid} showsVerticalScrollIndicator={false}>
+                {selectedBook && (
+                  <Text
+                    maxFontSizeMultiplier={1.2}
+                    numberOfLines={1}
+                    style={[styles.selectedBookBanner, { color: theme.textSecondary }]}
+                  >
+                    {selectedBook.name_zh}（共{selectedBook.chapter_count}章）
+                  </Text>
+                )}
+                <View style={styles.chapButtonsWrap}>
+                  {selectedBook &&
+                    Array.from({ length: selectedBook.chapter_count }, (_, idx) => idx + 1).map((chap) => {
+                      const isCurrent = selectedBook.id === currentBookIndex && chap === currentChapter;
+                      return (
+                        <TouchableOpacity
+                          key={chap}
+                          onPress={() => {
+                            onClose();
+                            onSelectChapter(selectedBook.id, chap);
+                          }}
                           style={[
-                            styles.chapBtnText,
-                            { color: isCurrent ? theme.accentText : theme.text },
+                            styles.chapBtn,
+                            {
+                              backgroundColor: isCurrent ? theme.accent : theme.surfaceElevated,
+                              borderColor: isCurrent ? theme.accent : theme.cardBorder,
+                            },
                           ]}
                         >
-                          {chap}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-              </View>
-            </ScrollView>
+                          <Text
+                            maxFontSizeMultiplier={1.2}
+                            numberOfLines={1}
+                            style={[
+                              styles.chapBtnText,
+                              { color: isCurrent ? theme.accentText : theme.text },
+                            ]}
+                          >
+                            {chap}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                </View>
+              </ScrollView>
+            </View>
           </View>
         </View>
       )}
@@ -239,8 +266,12 @@ export function BookDrawerModal({
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <Ionicons name="bookmark-outline" size={38} color={theme.textMuted} />
-              <Text style={[styles.emptyText, { color: theme.textMuted }]}>无收藏</Text>
-              <Text style={[styles.emptySub, { color: theme.textMuted }]}>点击任意经节即可添加至收藏夹</Text>
+              <Text maxFontSizeMultiplier={1.2} style={[styles.emptyText, { color: theme.textMuted }]}>
+                无收藏
+              </Text>
+              <Text maxFontSizeMultiplier={1.2} style={[styles.emptySub, { color: theme.textMuted }]}>
+                点击节号或长按经文即可添加至收藏夹
+              </Text>
             </View>
           }
           renderItem={({ item }) => {
@@ -255,14 +286,14 @@ export function BookDrawerModal({
               >
                 <View style={{ flex: 1 }}>
                   <View style={styles.recordHeader}>
-                    <Text style={[styles.recordRef, { color: theme.accent }]}>
+                    <Text maxFontSizeMultiplier={1.2} style={[styles.recordRef, { color: theme.accent }]}>
                       {b?.name_zh ?? `书卷${item.book_index}`} {item.chapter}:{item.section}
                     </Text>
-                    <Text style={[styles.recordTime, { color: theme.textMuted }]}>
+                    <Text maxFontSizeMultiplier={1.15} style={[styles.recordTime, { color: theme.textMuted }]}>
                       {formatRelativeTime(item.time)}
                     </Text>
                   </View>
-                  <Text style={[styles.recordExcerpt, { color: theme.text }]} numberOfLines={2}>
+                  <Text maxFontSizeMultiplier={1.2} style={[styles.recordExcerpt, { color: theme.text }]} numberOfLines={2}>
                     {item.content}
                   </Text>
                 </View>
@@ -283,7 +314,9 @@ export function BookDrawerModal({
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <Ionicons name="time-outline" size={38} color={theme.textMuted} />
-              <Text style={[styles.emptyText, { color: theme.textMuted }]}>无阅读历史</Text>
+              <Text maxFontSizeMultiplier={1.2} style={[styles.emptyText, { color: theme.textMuted }]}>
+                无阅读历史
+              </Text>
             </View>
           }
           renderItem={({ item }) => {
@@ -298,15 +331,15 @@ export function BookDrawerModal({
               >
                 <View style={{ flex: 1 }}>
                   <View style={styles.recordHeader}>
-                    <Text style={[styles.recordRef, { color: theme.text }]}>
+                    <Text maxFontSizeMultiplier={1.2} style={[styles.recordRef, { color: theme.text }]}>
                       {b?.name_zh ?? `书卷${item.book_index}`} 第{item.chapter}章
                     </Text>
-                    <Text style={[styles.recordTime, { color: theme.textMuted }]}>
+                    <Text maxFontSizeMultiplier={1.15} style={[styles.recordTime, { color: theme.textMuted }]}>
                       {formatRelativeTime(item.time)}
                     </Text>
                   </View>
                   {item.content ? (
-                    <Text style={[styles.recordExcerpt, { color: theme.textSecondary }]} numberOfLines={1}>
+                    <Text maxFontSizeMultiplier={1.2} style={[styles.recordExcerpt, { color: theme.textSecondary }]} numberOfLines={1}>
                       {item.content}
                     </Text>
                   ) : null}
@@ -330,24 +363,28 @@ const styles = StyleSheet.create({
   clearBtnText: {
     fontSize: 13,
     fontWeight: '600',
+    includeFontPadding: false,
   },
   segmentWrap: {
     flexDirection: 'row',
     marginHorizontal: 16,
-    marginTop: 12,
+    marginTop: 10,
     marginBottom: 10,
     padding: 3,
     borderRadius: 10,
   },
   segmentBtn: {
     flex: 1,
-    paddingVertical: 7,
+    paddingVertical: 9,
+    paddingHorizontal: 4,
     borderRadius: 8,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   segmentText: {
     fontSize: 14,
     fontWeight: '600',
+    includeFontPadding: false,
   },
   booksBody: {
     flex: 1,
@@ -360,49 +397,58 @@ const styles = StyleSheet.create({
   },
   testamentChip: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   testamentText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
+    includeFontPadding: false,
   },
   splitPane: {
     flex: 1,
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  bookCol: {
-    width: '44%',
+  bookColWrap: {
+    flex: 1,
+    minWidth: 0,
     borderRightWidth: StyleSheet.hairlineWidth,
   },
   bookItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    gap: 6,
   },
   bookItemName: {
-    fontSize: 14,
+    fontSize: 15,
     flex: 1,
+    includeFontPadding: false,
   },
   bookItemMeta: {
-    fontSize: 11,
-    marginLeft: 6,
+    fontSize: 12,
+    includeFontPadding: false,
   },
-  chapCol: {
-    flex: 1,
+  chapColWrap: {
+    flex: 1.15,
+    minWidth: 0,
   },
   chapGrid: {
     padding: 12,
+    paddingBottom: 24,
   },
   selectedBookBanner: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     marginBottom: 10,
+    includeFontPadding: false,
   },
   chapButtonsWrap: {
     flexDirection: 'row',
@@ -410,22 +456,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chapBtn: {
-    width: 44,
-    height: 40,
+    width: '30%',
+    minHeight: 46,
+    paddingVertical: 10,
+    paddingHorizontal: 2,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
   chapBtnText: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
   },
   listContent: {
     padding: 16,
     gap: 10,
-    minHeight: 360,
   },
   emptyBox: {
     alignItems: 'center',
@@ -439,6 +487,7 @@ const styles = StyleSheet.create({
   },
   emptySub: {
     fontSize: 12,
+    textAlign: 'center',
   },
   recordRow: {
     flexDirection: 'row',

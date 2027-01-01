@@ -570,7 +570,9 @@ export function ReaderScreen({ navigation }: Props) {
               style={styles.topTextBtn}
               accessibilityLabel="打开书卷目录"
             >
-              <Text style={[styles.topActionText, { color: theme.text }]}>目录</Text>
+              <Text maxFontSizeMultiplier={1.18} numberOfLines={1} style={[styles.topActionText, { color: theme.text }]}>
+                目录
+              </Text>
             </TouchableOpacity>
 
             <View style={styles.topCenterNav}>
@@ -584,7 +586,12 @@ export function ReaderScreen({ navigation }: Props) {
               </TouchableOpacity>
 
               <TouchableOpacity onPress={() => setDrawerOpen(true)} style={styles.titlePill}>
-                <Text style={[styles.titleText, { color: theme.text }]} numberOfLines={1}>
+                <Text
+                  maxFontSizeMultiplier={1.18}
+                  style={[styles.titleText, { color: theme.text }]}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
                   {currentBook ? `${currentBook.name_zh} 第${chapter}章` : '微圣经'}
                 </Text>
                 <Ionicons name="chevron-down" size={15} color={theme.textSecondary} />
@@ -608,7 +615,9 @@ export function ReaderScreen({ navigation }: Props) {
               style={styles.topTextBtn}
               accessibilityLabel="搜索经文和注解"
             >
-              <Text style={[styles.topActionText, { color: theme.text }]}>搜索</Text>
+              <Text maxFontSizeMultiplier={1.18} numberOfLines={1} style={[styles.topActionText, { color: theme.text }]}>
+                搜索
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -748,7 +757,9 @@ export function ReaderScreen({ navigation }: Props) {
               ]}
             >
               <TouchableOpacity onPress={() => navigation.navigate('ReadingPlan')} style={styles.textNavBtn}>
-                <Text style={[styles.textNavLabel, { color: theme.text }]}>计划</Text>
+                <Text maxFontSizeMultiplier={1.18} numberOfLines={1} style={[styles.textNavLabel, { color: theme.text }]}>
+                  计划
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -763,6 +774,8 @@ export function ReaderScreen({ navigation }: Props) {
                 style={styles.textNavBtn}
               >
                 <Text
+                  maxFontSizeMultiplier={1.18}
+                  numberOfLines={1}
                   style={[
                     styles.textNavLabel,
                     {
@@ -777,11 +790,15 @@ export function ReaderScreen({ navigation }: Props) {
               </TouchableOpacity>
 
               <TouchableOpacity onPress={() => setAppearanceOpen(true)} style={styles.textNavBtn}>
-                <Text style={[styles.textNavLabel, { color: theme.text }]}>排版</Text>
+                <Text maxFontSizeMultiplier={1.18} numberOfLines={1} style={[styles.textNavLabel, { color: theme.text }]}>
+                  排版
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity onPress={() => setCompareOpen(true)} style={styles.textNavBtn}>
                 <Text
+                  maxFontSizeMultiplier={1.18}
+                  numberOfLines={1}
                   style={[
                     styles.textNavLabel,
                     {
@@ -796,7 +813,9 @@ export function ReaderScreen({ navigation }: Props) {
               </TouchableOpacity>
 
               <TouchableOpacity onPress={() => navigation.navigate('More')} style={styles.textNavBtn}>
-                <Text style={[styles.textNavLabel, { color: theme.text }]}>更多</Text>
+                <Text maxFontSizeMultiplier={1.18} numberOfLines={1} style={[styles.textNavLabel, { color: theme.text }]}>
+                  更多
+                </Text>
               </TouchableOpacity>
             </View>
           )}
@@ -945,32 +964,43 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   topTextBtn: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingVertical: 6,
+    flexShrink: 0,
   },
   topActionText: {
     fontSize: 15,
     fontWeight: '600',
+    includeFontPadding: false,
   },
   topCenterNav: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 2,
+    paddingHorizontal: 4,
   },
   stepArrowBtn: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingVertical: 6,
+    flexShrink: 0,
   },
   titlePill: {
+    flexShrink: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
+    gap: 3,
+    paddingHorizontal: 4,
     paddingVertical: 6,
   },
   titleText: {
     fontSize: 16,
     fontWeight: '700',
+    flexShrink: 1,
+    includeFontPadding: false,
   },
   compareBanner: {
     flexDirection: 'row',
@@ -1076,6 +1106,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   activeUnderline: {
     marginTop: 4,
